@@ -463,6 +463,7 @@ public sealed class WpfSettingsBindingTests
     {
         public ProfileManagementSnapshot Load() => new([screen.Profile], "p1", null);
         public bool TryParse(string link, out VpnProfile profile) => throw new NotSupportedException();
+        public VpnProfile Parse(string link) => throw new NotSupportedException();
         public VpnProfile Add(string link, string? nameOverride, OutboundEngine engine) => throw new NotSupportedException();
         public VpnProfile Edit(string existingProfileId, string link, string? nameOverride, OutboundEngine engine) => throw new NotSupportedException();
         public ProfileManagementSnapshot Delete(string profileId) => throw new NotSupportedException();

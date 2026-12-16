@@ -2,32 +2,312 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:m="clr-namespace:NothingVpn.Domain.Models;assembly=NothingVpn.Domain"
-        Title="Профиль" Width="620" Height="560" MinWidth="520" MinHeight="440"
+        Title="Профиль" Width="800" Height="880" MinWidth="680" MinHeight="560"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="../Assets/app.ico" Style="{StaticResource AppWindowStyle}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
     <Grid Margin="{StaticResource PagePadding}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /><RowDefinition Height="24" /><RowDefinition Height="*" />
-            <RowDefinition Height="24" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="24" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="24" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <TextBlock x:Name="Heading" Style="{StaticResource DialogTitleTextStyle}" />
         <ScrollViewer Grid.Row="2" Padding="0,0,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <TextBlock Text="Название" Foreground="{DynamicResource MutedBrush}" />
-                <TextBox x:Name="NameBox" Margin="{StaticResource FieldMargin}" />
-                <TextBlock Text="VLESS-ссылка" Foreground="{DynamicResource MutedBrush}" />
-                <TextBox x:Name="LinkBox" Margin="{StaticResource FieldMargin}" TextWrapping="NoWrap" />
-                <TextBlock Text="Движок подключения" Foreground="{DynamicResource MutedBrush}" />
-                <ComboBox x:Name="EngineBox" SelectedValuePath="Tag" Margin="{StaticResource LastFieldMargin}">
-                    <ComboBoxItem Content="Авто" Tag="{x:Static m:OutboundEngine.Auto}" />
-                    <ComboBoxItem Content="sing-box" Tag="{x:Static m:OutboundEngine.SingBox}" />
-                    <ComboBoxItem Content="Xray" Tag="{x:Static m:OutboundEngine.Xray}" />
-                </ComboBox>
-                <TextBlock Text="Авто: XHTTP и REALITY — через Xray, остальное — через sing-box. TUN, DNS и правила одинаковы для обоих."
-                           Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" />
-                <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Основные" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="Название" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox x:Name="NameBox" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="Адрес" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="Порт" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="UUID" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Uuid, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="Движок подключения" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <ComboBox SelectedValue="{Binding Engine}" SelectedValuePath="Tag" Margin="{StaticResource FieldMargin}">
+                            <ComboBoxItem Content="Авто" Tag="{x:Static m:OutboundEngine.Auto}" />
+                            <ComboBoxItem Content="sing-box" Tag="{x:Static m:OutboundEngine.SingBox}" />
+                            <ComboBoxItem Content="Xray" Tag="{x:Static m:OutboundEngine.Xray}" />
+                        </ComboBox>
+                        <TextBlock Text="Авто: XHTTP и REALITY — через Xray, остальное — через sing-box. TUN, DNS и правила одинаковы для обоих."
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}">
+                    <StackPanel>
+                        <TextBlock Text="Ссылка" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="VLESS-ссылка" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox x:Name="LinkBox" Text="{Binding LinkText, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="{StaticResource FieldMargin}" TextWrapping="Wrap" AcceptsReturn="True"
+                                 VerticalContentAlignment="Stretch" MinHeight="88"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="Разобрать ссылку" Click="OnParse" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,12,8" />
+                            <Button Content="Собрать ссылку" Click="OnBuild" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,12,8" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}">
+                    <StackPanel>
+                        <TextBlock Text="Транспорт" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="Тип" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <ComboBox SelectedValue="{Binding Transport}" SelectedValuePath="Tag" Margin="{StaticResource FieldMargin}">
+                            <ComboBoxItem Content="TCP" Tag="tcp" />
+                            <ComboBoxItem Content="WebSocket" Tag="ws" />
+                            <ComboBoxItem Content="gRPC" Tag="grpc" />
+                            <ComboBoxItem Content="XHTTP" Tag="xhttp" />
+                        </ComboBox>
+                        <StackPanel Visibility="{Binding ShowWs, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Путь" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding WsPath, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Host" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding WsHost, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource LastFieldMargin}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowGrpc, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Имя сервиса" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding GrpcServiceName, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource LastFieldMargin}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowXhttp, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Путь" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XhttpPath, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Host" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XhttpHost, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Режим" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <ComboBox SelectedValue="{Binding XhttpMode}" SelectedValuePath="Tag" Margin="{StaticResource LastFieldMargin}">
+                                <ComboBoxItem Content="auto" Tag="{x:Static m:XhttpMode.Auto}" />
+                                <ComboBoxItem Content="packet-up" Tag="{x:Static m:XhttpMode.PacketUp}" />
+                                <ComboBoxItem Content="stream-up" Tag="{x:Static m:XhttpMode.StreamUp}" />
+                                <ComboBoxItem Content="stream-one" Tag="{x:Static m:XhttpMode.StreamOne}" />
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}">
+                    <StackPanel>
+                        <TextBlock Text="Безопасность" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="Тип" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <ComboBox SelectedValue="{Binding Security}" SelectedValuePath="Tag" Margin="{StaticResource FieldMargin}">
+                            <ComboBoxItem Content="TLS" Tag="tls" />
+                            <ComboBoxItem Content="REALITY" Tag="reality" />
+                            <ComboBoxItem Content="Без шифрования" Tag="none" />
+                        </ComboBox>
+                        <TextBlock Text="SNI" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Sni, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="Отпечаток" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding FingerprintChoices}" SelectedValue="{Binding Fingerprint}" SelectedValuePath="Value"
+                                  Margin="{StaticResource FieldMargin}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="ALPN" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Alpn, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        <TextBlock Text="Значения через запятую, например h2,http/1.1" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                   TextWrapping="Wrap" Margin="0,0,0,16" />
+                        <StackPanel Visibility="{Binding ShowReality, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Публичный ключ" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding RealityPublicKey, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Short ID" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding RealityShortId, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ShowEch, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="ECH" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding Ech, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}"
+                                     TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Stretch" MinHeight="88"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                            <TextBlock Text="Статический echConfigList в Base64." Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,0,0,16" />
+                        </StackPanel>
+                        <TextBlock Text="Шифрование" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                        <TextBox Text="{Binding Encryption, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource LastFieldMargin}"
+                                 TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Stretch" MinHeight="88"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}"
+                        Visibility="{Binding ShowFlow, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Flow" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="Доступно для TCP с TLS или REALITY. Для остальных транспортов в ссылку не пишется."
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" />
+                        <ComboBox ItemsSource="{Binding FlowChoices}" SelectedValue="{Binding Flow}" SelectedValuePath="Value"
+                                  Margin="{StaticResource LastFieldMargin}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}"
+                        Visibility="{Binding ShowXhttp, Converter={StaticResource BoolToVisibility}}">
+                    <Expander Foreground="{DynamicResource TextBrush}">
+                        <Expander.Header>
+                            <TextBlock Text="Дополнительно XHTTP" Style="{StaticResource SectionTitleTextStyle}" />
+                        </Expander.Header>
+                        <StackPanel Margin="0,16,0,0">
+                            <TextBlock Text="Заголовки" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="Host задаётся полем host, а не заголовком. Пустые строки не попадают в extra."
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,8" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Имя" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Grid.Column="2" Text="Значение" Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Headers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+                                            <Button Grid.Column="4" Content="Удалить" Click="OnRemoveHeader" Style="{StaticResource SecondaryButtonStyle}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="Добавить заголовок" Click="OnAddHeader" Style="{StaticResource SecondaryButtonStyle}"
+                                    HorizontalAlignment="Left" Margin="0,0,0,16" />
+
+                            <TextBlock Text="Заполнение" Style="{StaticResource SectionTitleTextStyle}" Margin="0,8,0,16" />
+                            <TextBlock Text="Байты заполнения (xPaddingBytes)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XPaddingBytes, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Режим обфускации (xPaddingObfsMode)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <ComboBox SelectedValue="{Binding XPaddingObfsMode}" SelectedValuePath="Tag" Margin="{StaticResource FieldMargin}">
+                                <ComboBoxItem Content="не задан" Tag="unset" />
+                                <ComboBoxItem Content="да" Tag="true" />
+                                <ComboBoxItem Content="нет" Tag="false" />
+                            </ComboBox>
+                            <TextBlock Text="Ключ (xPaddingKey)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XPaddingKey, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Заголовок (xPaddingHeader)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XPaddingHeader, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Размещение (xPaddingPlacement)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XPaddingPlacement, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Метод (xPaddingMethod)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding XPaddingMethod, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+
+                            <TextBlock Text="Сессия" Style="{StaticResource SectionTitleTextStyle}" Margin="0,8,0,16" />
+                            <TextBlock Text="Метод uplink (uplinkHTTPMethod)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding UplinkHttpMethod, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Размещение session ID (sessionIDPlacement)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SessionIdPlacement, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Ключ session ID (sessionIDKey)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SessionIdKey, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Таблица session ID (sessionIDTable)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SessionIdTable, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Длина session ID (sessionIDLength)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SessionIdLength, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Размещение seq (seqPlacement)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SeqPlacement, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Ключ seq (seqKey)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding SeqKey, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Размещение uplink (uplinkDataPlacement)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding UplinkDataPlacement, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Ключ uplink (uplinkDataKey)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding UplinkDataKey, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Размер куска uplink (uplinkChunkSize)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding UplinkChunkSize, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Без gRPC-заголовка (noGRPCHeader)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <ComboBox SelectedValue="{Binding NoGrpcHeader}" SelectedValuePath="Tag" Margin="{StaticResource FieldMargin}">
+                                <ComboBoxItem Content="не задан" Tag="unset" />
+                                <ComboBoxItem Content="да" Tag="true" />
+                                <ComboBoxItem Content="нет" Tag="false" />
+                            </ComboBox>
+                            <TextBlock Text="Максимум байт POST (scMaxEachPostBytes)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding ScMaxEachPostBytes, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Интервал POST, мс (scMinPostsIntervalMs)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding ScMinPostsIntervalMs, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+
+                            <TextBlock Text="XMUX" Style="{StaticResource SectionTitleTextStyle}" Margin="0,8,0,16" />
+                            <TextBlock Text="Пустой XMUX берётся из раздела «Xray» в настройках. Свой XMUX профиля перекрывает эти настройки. Диапазон — число или «N-M»."
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" />
+                            <TextBlock Text="Запросов на соединение (maxConcurrency)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding MaxConcurrency, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Максимум соединений (maxConnections)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding MaxConnections, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Повторных использований (cMaxReuseTimes)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding CMaxReuseTimes, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="HTTP-запросов на соединение (hMaxRequestTimes)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding HMaxRequestTimes, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Время жизни соединения, с (hMaxReusableSecs)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding HMaxReusableSecs, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource FieldMargin}" />
+                            <TextBlock Text="Интервал keep-alive, с (hKeepAlivePeriod)" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                            <TextBox Text="{Binding HKeepAlivePeriod, UpdateSourceTrigger=PropertyChanged}" Margin="{StaticResource LastFieldMargin}" />
+                        </StackPanel>
+                    </Expander>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}">
+                    <StackPanel>
+                        <TextBlock Text="Прочие параметры" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                        <TextBlock Text="Параметры ссылки, которых нет в полях выше. ECH задаётся отдельно и сюда не дублируется."
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Ключ" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock Grid.Column="2" Text="Значение" Foreground="{DynamicResource MutedBrush}" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding ExtraParameters}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding Key, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+                                        <Button Grid.Column="4" Content="Удалить" Click="OnRemoveExtra" Style="{StaticResource SecondaryButtonStyle}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="Добавить параметр" Click="OnAddExtra" Style="{StaticResource SecondaryButtonStyle}"
+                                HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+        <TextBlock x:Name="ErrorText" Grid.Row="3" Foreground="{DynamicResource DangerBrush}" Margin="0,12,0,0"
+                   TextWrapping="Wrap" Visibility="Collapsed" />
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Отмена" Click="OnCancel" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,12,0" />
             <Button Content="Сохранить" Click="OnSave" />
         </StackPanel>

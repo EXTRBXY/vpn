@@ -1,8 +1,6 @@
 using System.Windows;
 using NothingVpn.Application.Models;
-using NothingVpn.Application.Services;
-using NothingVpn.Domain.Models;
-using NothingVpn.Domain.Policies;
+using NothingVpn.Presentation;
 
 namespace NothingVpn.Desktop.Wpf;
 
@@ -10,6 +8,7 @@ public partial class ProfileEditorWindow : Window
 {
     private readonly ProfileViewModel _viewModel;
     private readonly VpnProfile? _existing;
+    private readonly ProfileEditorDraft _draft = new();
 
     public ProfileEditorWindow(ProfileViewModel viewModel, VpnProfile? existing)
     {
@@ -17,54 +16,105 @@ public partial class ProfileEditorWindow : Window
         _viewModel = viewModel;
         _existing = existing;
         Heading.Text = existing is null ? "Добавить профиль" : "Изменить профиль";
-        EngineBox.SelectedValue = existing?.Engine ?? OutboundEnginePolicy.DefaultPreference;
         if (existing is not null)
-        {
-            NameBox.Text = existing.Name;
-            LinkBox.Text = VlessLinkFormatter.Build(existing);
-        }
+            _draft.Load(existing);
         else
-        {
             TryPrefillFromClipboard();
-        }
+        DataContext = _draft;
         Loaded += (_, _) => (string.IsNullOrWhiteSpace(LinkBox.Text) ? LinkBox : NameBox).Focus();
     }
 
     private void TryPrefillFromClipboard()
     {
+        if (_viewModel is null)
+            return;
         try
         {
             var value = System.Windows.Clipboard.GetText().Trim();
-            if (_viewModel.TryParse(value, out var parsed))
-            {
-                LinkBox.Text = value;
-                NameBox.Text = parsed.Name;
-            }
+            if (value.Length == 0 || !_viewModel.TryParse(value, out var parsed))
+                return;
+            _draft.LinkText = value;
+            _draft.ApplyParsed(parsed);
         }
-        catch { }
+        catch
+        {
+            // Буфер обмена может быть недоступен. Это не ошибка формы.
+        }
+    }
+
+    private void OnParse(object sender, RoutedEventArgs e)
+    {
+        ClearError();
+        try
+        {
+            var link = _draft.LinkText.Trim();
+            if (link.Length == 0)
+                throw new InvalidOperationException("Введите VLESS-ссылку.");
+            if (!_viewModel.TryParse(link, out var parsed))
+                parsed = _viewModel.Parse(link);
+            _draft.ApplyParsed(parsed);
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+    }
+
+    private void OnBuild(object sender, RoutedEventArgs e)
+    {
+        ClearError();
+        try
+        {
+            _draft.LinkText = _draft.BuildLink();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
-        ErrorText.Visibility = Visibility.Collapsed;
+        ClearError();
         try
         {
-            var link = LinkBox.Text.Trim();
-            if (link.Length == 0)
-                throw new InvalidOperationException("Введите VLESS-ссылку.");
+            var link = _draft.BuildLink();
+            _draft.LinkText = link;
             if (!_viewModel.TryParse(link, out _))
-                throw new InvalidOperationException("Не удалось распознать VLESS-ссылку.");
-            var name = string.IsNullOrWhiteSpace(NameBox.Text) ? null : NameBox.Text.Trim();
-            var engine = EngineBox.SelectedValue is OutboundEngine selected ? selected : OutboundEnginePolicy.DefaultPreference;
-            _viewModel.Save(_existing, link, name, engine);
+                _viewModel.Parse(link);
+            var name = string.IsNullOrWhiteSpace(_draft.Name) ? null : _draft.Name.Trim();
+            _viewModel.Save(_existing, link, name, _draft.Engine);
             DialogResult = true;
         }
         catch (Exception ex)
         {
-            ErrorText.Text = ex.Message;
-            ErrorText.Visibility = Visibility.Visible;
+            ShowError(ex.Message);
         }
     }
 
+    private void OnAddHeader(object sender, RoutedEventArgs e) => _draft.AddHeader();
+
+    private void OnRemoveHeader(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProfileEditorEntry entry)
+            _draft.RemoveHeader(entry);
+    }
+
+    private void OnAddExtra(object sender, RoutedEventArgs e) => _draft.AddExtraParameter();
+
+    private void OnRemoveExtra(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProfileEditorEntry entry)
+            _draft.RemoveExtraParameter(entry);
+    }
+
     private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void ClearError() => ErrorText.Visibility = Visibility.Collapsed;
+
+    private void ShowError(string message)
+    {
+        ErrorText.Text = message;
+        ErrorText.Visibility = Visibility.Visible;
+    }
 }

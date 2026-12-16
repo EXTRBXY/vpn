@@ -96,6 +96,8 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
 
     public bool TryParse(string link, out VpnProfile profile) => _controller.TryParse(link, out profile);
 
+    public VpnProfile Parse(string link) => _controller.Parse(link);
+
     private void RequestEdit()
     {
         if (SelectedProfile is not null)

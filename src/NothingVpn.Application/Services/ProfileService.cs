@@ -44,6 +44,13 @@ public sealed class ProfileService(IProfileStorePort profileStore, IProfileParse
         }
     }
 
+    public VpnProfile ParseVlessLink(string link)
+    {
+        if (string.IsNullOrWhiteSpace(link))
+            throw new ArgumentException("Введите VLESS-ссылку.", nameof(link));
+        return profileParser.ParseVlessLink(link);
+    }
+
     public VpnProfile UpsertFromVlessLink(string link, string? nameOverride, OutboundEngine engine)
     {
         if (string.IsNullOrWhiteSpace(link))

@@ -11,6 +11,9 @@ public interface IProfileService
 
     bool TryParseVlessLink(string link, out VpnProfile profile);
 
+    /// <summary>Тот же разбор, что <see cref="TryParseVlessLink"/>, с текстом ошибки парсера и без записи профиля.</summary>
+    VpnProfile ParseVlessLink(string link);
+
     /// <param name="engine">Выбор движка пользователем; несовместимый с транспортом отклоняется.</param>
     VpnProfile UpsertFromVlessLink(string link, string? nameOverride, OutboundEngine engine);
 }

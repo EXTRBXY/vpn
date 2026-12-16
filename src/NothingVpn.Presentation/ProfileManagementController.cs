@@ -22,6 +22,8 @@ public sealed class ProfileManagementController : IProfileManagementController
     public bool TryParse(string link, out VpnProfile profile) =>
         _profileService.TryParseVlessLink(link, out profile);
 
+    public VpnProfile Parse(string link) => _profileService.ParseVlessLink(link);
+
     public VpnProfile Add(string link, string? nameOverride, OutboundEngine engine)
     {
         var saved = _profileService.UpsertFromVlessLink(link, nameOverride, engine);

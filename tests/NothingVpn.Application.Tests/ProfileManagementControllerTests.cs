@@ -71,6 +71,8 @@ public sealed class ProfileManagementControllerTests
             return true;
         }
 
+        public VpnProfile ParseVlessLink(string link) => IdToProfile("parsed");
+
         public VpnProfile UpsertFromVlessLink(string link, string? nameOverride, OutboundEngine engine)
         {
             var profile = IdToProfile(link.EndsWith("new", StringComparison.Ordinal) ? "new" : "saved");
