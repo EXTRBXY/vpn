@@ -9,6 +9,36 @@ namespace NothingVpn.Application.Tests;
 public sealed class ConnectionScreenControllerTests
 {
     [Fact]
+    public void MissingSubscriptionSelection_RequiresExplicitChoiceAcrossReloads()
+    {
+        var profiles = new FakeProfileService("first", "second");
+        var settings = new FakeSettingsService { State = new AppStateModel { ProfileSelectionRequired = true } };
+        var screen = new ConnectionScreenController(profiles, settings);
+        Assert.Null(screen.Load().SelectedProfile);
+        screen.SelectProfile(settings.State, null);
+        var reopened = new ConnectionScreenController(profiles, settings);
+        Assert.Null(reopened.Load().SelectedProfile);
+        Assert.True(settings.State.ProfileSelectionRequired);
+        reopened.SelectProfile(settings.State, "second");
+        Assert.False(settings.State.ProfileSelectionRequired);
+        Assert.Equal("second", reopened.Load().SelectedProfile?.Id);
+    }
+
+    [Theory]
+    [InlineData("second", "second")]
+    [InlineData("gone", null)]
+    public void Load_AfterDisconnection_DoesNotSwitchToFirstProfile(string previous, string? expected)
+    {
+        var settings = new FakeSettingsService { State = new AppStateModel { DisconnectedProfileId = previous } };
+        var screen = new ConnectionScreenController(new FakeProfileService("first", "second"), settings);
+        Assert.Equal(expected, screen.Load().SelectedProfile?.Id);
+        Assert.Equal(expected, screen.Load().SelectedProfile?.Id);
+        Assert.Equal(expected, settings.State.ActiveProfileId);
+        Assert.Null(settings.State.DisconnectedProfileId);
+        Assert.Equal(expected is null, settings.State.ProfileSelectionRequired);
+    }
+
+    [Fact]
     public void Load_SelectsExistingActiveProfileWithoutSaving()
     {
         var profiles = new FakeProfileService("p1", "p2");
@@ -105,7 +135,7 @@ public sealed class ConnectionScreenControllerTests
 
         public IReadOnlyList<VpnProfile> GetProfiles() => _profiles;
         public IReadOnlyList<VpnProfile> ImportFromVlessLink(string link) => throw new NotSupportedException();
-        public IReadOnlyList<VpnProfile> DeleteProfile(string profileId) => throw new NotSupportedException();
+        public IReadOnlyList<VpnProfile> DeleteProfile(string profileId, string? subscriptionId = null) => throw new NotSupportedException();
         public bool TryParseVlessLink(string link, out VpnProfile profile) => throw new NotSupportedException();
         public VpnProfile UpsertFromVlessLink(string link, string? nameOverride, OutboundEngine engine) => throw new NotSupportedException();
     }

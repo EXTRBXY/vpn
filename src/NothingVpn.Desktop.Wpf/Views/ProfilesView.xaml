@@ -30,24 +30,14 @@
                             <Grid Margin="4" MinHeight="44">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Profile.Name}" FontWeight="SemiBold" />
                                     <TextBlock Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0">
-                                        <Run Text="{Binding Host}" /><Run Text=":" /><Run Text="{Binding Port}" /><Run Text=" · " /><Run Text="{Binding Type, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Mode=OneWay, Converter={StaticResource EngineLabel}}" />
+                                        <Run Text="{Binding Profile.Host}" /><Run Text=":" /><Run Text="{Binding Profile.Port}" /><Run Text=" · " /><Run Text="{Binding Profile.Type, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Profile, Mode=OneWay, Converter={StaticResource EngineLabel}}" />
                                     </TextBlock>
                                 </StackPanel>
-                                <Border Grid.Column="1" Background="{DynamicResource SubtleBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="8,4" VerticalAlignment="Center">
-                                    <TextBlock FontSize="12" Foreground="{DynamicResource MutedBrush}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Подписка" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SubscriptionId}" Value="{x:Null}">
-                                                        <Setter Property="Text" Value="Вручную" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                <Border Grid.Column="1" Background="{DynamicResource SubtleBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="8,4" Margin="12,0,0,0" MaxWidth="260" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Sources}" ToolTip="{Binding Sources}" TextTrimming="CharacterEllipsis"
+                                               FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                                 </Border>
                             </Grid>
                         </DataTemplate>

@@ -17,6 +17,11 @@ public sealed class AppStateStore(IStateStorePort port)
         lock (_sync) return port.Load();
     }
 
+    internal AppStateModel LoadForUpdate()
+    {
+        lock (_sync) return port.LoadForUpdate();
+    }
+
     /// <summary>Загружает актуальное состояние, применяет изменение и сохраняет. Возвращает сохранённый объект.</summary>
     public AppStateModel Update(Action<AppStateModel> update)
     {

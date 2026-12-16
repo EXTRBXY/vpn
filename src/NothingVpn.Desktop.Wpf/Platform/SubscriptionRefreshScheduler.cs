@@ -18,6 +18,7 @@ internal sealed class SubscriptionRefreshScheduler
     private readonly SubscriptionViewModel _viewModel;
     private readonly ILogPort _log;
     private readonly DispatcherTimer _timer;
+    private readonly CancellationTokenSource _stop = new();
     private int _refreshRunning;
 
     public SubscriptionRefreshScheduler(ISubscriptionService service, SubscriptionViewModel viewModel, ILogPort log)
@@ -35,11 +36,16 @@ internal sealed class SubscriptionRefreshScheduler
         RefreshAfterStartupAsync().Forget();
     }
 
-    public void Stop() => _timer.Stop();
+    public void Stop()
+    {
+        _timer.Stop();
+        _stop.Cancel();
+    }
 
     private async Task RefreshAfterStartupAsync()
     {
-        await Task.Delay(StartupDelay);
+        try { await Task.Delay(StartupDelay, _stop.Token); }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
         await RefreshDueAsync();
     }
 
@@ -49,14 +55,15 @@ internal sealed class SubscriptionRefreshScheduler
             return;
         try
         {
-            var results = await _service.RefreshAllDueAsync();
-            if (results.Count > 0)
+            var results = await _service.RefreshAllDueAsync(_stop.Token);
+            if (!_stop.IsCancellationRequested && results.Count > 0)
                 _viewModel.ReloadAfterExternalRefresh();
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception)
         {
             // Фоновое обновление не мешает работе: ошибка только записывается, следующая попытка — по таймеру.
-            _log.Append(LogLevel.Warn, AppLogSources.Subscriptions, "Не удалось обновить подписки по расписанию: " + ex.Message);
+            _log.Append(LogLevel.Warn, AppLogSources.Subscriptions, "Не удалось обновить подписки по расписанию.");
         }
         finally
         {

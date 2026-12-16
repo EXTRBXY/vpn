@@ -7,6 +7,7 @@ public interface ISettingsService
 {
     event EventHandler<AppStateModel>? StateChanged;
     AppStateModel GetState();
+    AppStateModel GetStateForUpdate() => GetState();
 
     /// <summary>
     /// Атомарно меняет поля актуального состояния под локом стора. Runtime-флаги подключения

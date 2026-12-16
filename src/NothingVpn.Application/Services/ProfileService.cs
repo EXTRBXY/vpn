@@ -12,18 +12,15 @@ public sealed class ProfileService(IProfileStorePort profileStore, IProfileParse
     public IReadOnlyList<VpnProfile> ImportFromVlessLink(string link)
     {
         var parsed = profileParser.ParseVlessLink(link);
-        var existing = profileStore.Load().FirstOrDefault(p => string.Equals(p.Id, parsed.Id, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-            parsed.Engine = existing.Engine;
-        return profileStore.Upsert(parsed);
+        return profileStore.Upsert(parsed, preserveEngine: true);
     }
 
-    public IReadOnlyList<VpnProfile> DeleteProfile(string profileId)
+    public IReadOnlyList<VpnProfile> DeleteProfile(string profileId, string? subscriptionId = null)
     {
         if (string.IsNullOrWhiteSpace(profileId))
             throw new ArgumentException("Profile id is required.", nameof(profileId));
 
-        return profileStore.Delete(profileId);
+        return profileStore.Delete(profileId, subscriptionId);
     }
 
     public bool TryParseVlessLink(string link, out VpnProfile profile)

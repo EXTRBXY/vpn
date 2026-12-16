@@ -9,6 +9,27 @@ public static class ConnectionViewStateFactory
     public static ConnectionViewState Create(
         AppStateModel state,
         VpnProfile? selectedProfile,
+        VpnConnectionStatus status,
+        IEnumerable<VpnProfile> profiles,
+        bool isAdministrator)
+    {
+        var view = Create(state, selectedProfile, status.IsRunning, isAdministrator);
+        if (!status.IsRunning)
+            return view;
+
+        // У подхваченной сессии службы есть только Id. Нельзя подставлять имя другого узла.
+        var name = status.ActiveProfileName ?? profiles.FirstOrDefault(p =>
+            string.Equals(p.Id, status.ActiveProfileId, StringComparison.OrdinalIgnoreCase))?.Name;
+        return view with
+        {
+            ProfileText = name ?? "Текущий профиль недоступен в списке",
+            ModeText = DisplayMode(status.Mode)
+        };
+    }
+
+    public static ConnectionViewState Create(
+        AppStateModel state,
+        VpnProfile? selectedProfile,
         bool isRunning,
         bool isAdministrator)
     {

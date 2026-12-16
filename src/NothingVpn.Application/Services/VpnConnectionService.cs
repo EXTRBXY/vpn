@@ -122,8 +122,18 @@ public sealed class VpnConnectionService : IVpnConnectionService
                 throw new OperationCanceledException("Сессия подключения устарела.");
             }
 
-            _stateStore.Update(current => current.ActiveProfileId = profile.Id);
-            Volatile.Write(ref _session, new ConnectedSession(state.Mode, profile.Id));
+            _stateStore.Update(current =>
+            {
+                // За время запуска подписка могла удалить профиль, а пользователь — выбрать другой.
+                if (!current.ProfileSelectionRequired &&
+                    (string.IsNullOrEmpty(current.ActiveProfileId) ||
+                     string.Equals(current.ActiveProfileId, state.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    current.ActiveProfileId = profile.Id;
+                    current.DisconnectedProfileId = null;
+                }
+            });
+            Volatile.Write(ref _session, new ConnectedSession(state.Mode, profile.Id, DisplayName(profile)));
             // Только режим и имя профиля: адрес сервера, UUID и ключи в журнал не попадают.
             Log(LogLevel.Info, $"Подключено: режим {state.Mode.ToValue()}, профиль «{DisplayName(profile)}».");
             ConnectionStateChanged?.Invoke(this, true);
@@ -170,7 +180,8 @@ public sealed class VpnConnectionService : IVpnConnectionService
             {
                 IsRunning = engine.IsRunning,
                 Mode = session.Mode,
-                ActiveProfileId = session.ProfileId
+                ActiveProfileId = session.ProfileId,
+                ActiveProfileName = session.ProfileName
             };
         }
 
@@ -215,7 +226,7 @@ public sealed class VpnConnectionService : IVpnConnectionService
             {
                 if (proxyWasEnabled)
                     ClearProxyFlags(current);
-                current.ActiveProfileId = null;
+                ClearSessionProfile(current);
             });
             ConnectionStateChanged?.Invoke(this, false);
         }
@@ -260,11 +271,19 @@ public sealed class VpnConnectionService : IVpnConnectionService
         {
             if (runtime.ProxyWasEnabledByUs)
                 ClearProxyFlags(current);
-            current.ActiveProfileId = null;
+            ClearSessionProfile(current);
         });
 
         Log(LogLevel.Info, "Отключено.");
         ConnectionStateChanged?.Invoke(this, false);
+    }
+
+    private static void ClearSessionProfile(AppStateModel state)
+    {
+        // После остановки ActiveProfileId очищается. Выбор нужен экрану и при следующем запуске.
+        if (!string.IsNullOrEmpty(state.ActiveProfileId) && !state.ProfileSelectionRequired)
+            state.DisconnectedProfileId = state.ActiveProfileId;
+        state.ActiveProfileId = null;
     }
 
     private void ValidateRuleSets(AppStateModel state)
@@ -301,5 +320,5 @@ public sealed class VpnConnectionService : IVpnConnectionService
     private static void ClearProxyFlags(AppStateModel state) =>
         new ConnectionRuntimeState(ProxyWasEnabledByUs: false, PreviousProxySettings: null).ApplyTo(state);
 
-    private sealed record ConnectedSession(ConnectionMode Mode, string ProfileId);
+    private sealed record ConnectedSession(ConnectionMode Mode, string ProfileId, string ProfileName);
 }

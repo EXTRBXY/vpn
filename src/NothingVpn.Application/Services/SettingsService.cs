@@ -11,6 +11,7 @@ public sealed class SettingsService(AppStateStore stateStore, IPathPolicyPort pa
     public event EventHandler<AppStateModel>? StateChanged;
 
     public AppStateModel GetState() => stateStore.Load();
+    public AppStateModel GetStateForUpdate() => stateStore.LoadForUpdate();
 
     public void UpdateState(Action<AppStateModel> update)
     {

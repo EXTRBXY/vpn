@@ -21,6 +21,13 @@ public sealed class StateStorePort : IStateStorePort
         return state;
     }
 
+    public AppStateModel LoadForUpdate()
+    {
+        var state = _store.LoadForUpdate();
+        BuiltinGeositeRuleSets.EnsureBuiltinGeositeRuleSets(state);
+        return state;
+    }
+
     public void Save(AppStateModel state) => _store.Save(state);
 
     public bool SaveMissingBuiltinRuleSets()

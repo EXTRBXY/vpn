@@ -6,6 +6,25 @@ namespace NothingVpn.Application.Tests;
 
 public sealed class ConnectionViewStateFactoryTests
 {
+    [Theory]
+    [InlineData("connected", "Изначальное имя", "Изначальное имя")]
+    [InlineData("connected", null, "Имя из списка")]
+    [InlineData("gone", null, "Текущий профиль недоступен в списке")]
+    public void RunningSession_UsesItsOwnProfileAndMode(string id, string? name, string expected)
+    {
+        var next = new VpnProfile { Id = "next", Name = "Другой сервер" };
+        var status = new VpnConnectionStatus
+        {
+            IsRunning = true, Mode = ConnectionMode.Tun, ActiveProfileId = id, ActiveProfileName = name
+        };
+        var view = ConnectionViewStateFactory.Create(new AppStateModel(), next, status,
+            [next, new VpnProfile { Id = "connected", Name = "Имя из списка" }], false);
+        Assert.Equal(expected, view.ProfileText);
+        Assert.Equal("TUN (весь трафик)", view.ModeText);
+        Assert.True(view.CanStop);
+        Assert.False(view.CanStart);
+    }
+
     [Fact]
     public void Create_StoppedProxyWithProfile_CanStartAndShowsSummary()
     {

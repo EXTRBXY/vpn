@@ -3,6 +3,7 @@ using NothingVpn.Application.Ports;
 using NothingVpn.Application.Services;
 using NothingVpn.Domain.Models;
 using NothingVpn.Infrastructure.Ports;
+using NothingVpn.Presentation;
 
 namespace NothingVpn.Application.Tests;
 
@@ -68,6 +69,106 @@ public sealed class ProfileEngineSelectionTests : IDisposable
         _store.SyncForSubscription("sub", [refreshed]);
 
         Assert.Equal(OutboundEngine.SingBox, _store.Load().Single().Engine);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ManualImport_AndSubscription_PreserveSeparateVersions(bool importFirst)
+    {
+        var online = ParseReality("Подписка");
+        online.Engine = OutboundEngine.Xray;
+        if (importFirst)
+            _service.ImportFromVlessLink(RealityLink);
+        _store.SyncForSubscription("feed", [online]);
+        if (!importFirst)
+            _service.ImportFromVlessLink(RealityLink);
+
+        var reopened = new ProfileStorePort(new FakeAppPathsPort(_root));
+        var visible = Assert.Single(reopened.Load());
+        Assert.Null(visible.SubscriptionId);
+        Assert.Equal("node", visible.Name);
+        Assert.Equal(OutboundEngine.Auto, visible.Engine);
+
+        var management = new ProfileManagementController(new ProfileService(reopened, new ProfileParserPort()), visible.Id);
+        var afterDelete = management.Delete(visible.Id);
+        Assert.Equal(visible.Id, afterDelete.ActiveProfileId);
+        Assert.Null(afterDelete.ChangedActiveProfileId);
+        var remaining = Assert.Single(reopened.Load());
+        Assert.Equal("Подписка", remaining.Name);
+        Assert.Equal(OutboundEngine.Xray, remaining.Engine);
+        Assert.Equal("feed", remaining.SubscriptionId);
+    }
+
+    [Theory]
+    [InlineData("A")]
+    [InlineData("B")]
+    public void OverlappingSubscriptions_KeepSourceDataAcrossRefreshAndRemoval(string removedSource)
+    {
+        var fromB = ParseReality("B");
+        fromB.Fingerprint = "firefox";
+        fromB.Engine = OutboundEngine.Xray;
+        var fromA = ParseReality("A");
+        fromA.Engine = OutboundEngine.SingBox;
+        _store.SyncForSubscription("B", [fromB]);
+        _store.SyncForSubscription("a", [fromA]);
+        var refreshedA = ParseReality("A (новый)");
+        refreshedA.Fingerprint = "chrome";
+        var result = _store.SyncForSubscription("a", [refreshedA]);
+        Assert.Equal(1, result.Updated);
+        Assert.Equal("a", Assert.Single(result.Profiles).SubscriptionId);
+
+        var reopened = new ProfileStorePort(new FakeAppPathsPort(_root));
+        reopened.DeleteBySubscription(removedSource);
+        var remaining = Assert.Single(reopened.Load());
+        Assert.Equal(fromA.Id, remaining.Id);
+        Assert.Equal(removedSource == "A" ? "B" : "A (новый)", remaining.Name);
+        Assert.Equal(removedSource == "A" ? "firefox" : "chrome", remaining.Fingerprint);
+        Assert.Equal(removedSource == "A" ? OutboundEngine.Xray : OutboundEngine.SingBox, remaining.Engine);
+
+        var replacement = new ProfileParserPort().ParseVlessLink(XhttpLink);
+        var rotation = reopened.SyncForSubscription(remaining.SubscriptionId!, [replacement]);
+        Assert.Equal(1, rotation.Removed);
+        Assert.Equal(replacement.Id, Assert.Single(reopened.Load()).Id);
+    }
+
+    [Fact]
+    public void ConfirmedDelete_AfterSourceChanged_DoesNotRemoveAnotherSource()
+    {
+        _store.SyncForSubscription("A", [ParseReality("Первый")]);
+        _store.SyncForSubscription("B", [ParseReality("Второй")]);
+        var confirmed = Assert.Single(_store.Load());
+        var controller = new ProfileManagementController(_service, confirmed.Id);
+        _store.DeleteBySubscription(confirmed.SubscriptionId!);
+
+        var remaining = controller.Delete(confirmed.Id, confirmed.SubscriptionId);
+        Assert.Equal("B", Assert.Single(remaining.Profiles).SubscriptionId);
+        Assert.Equal(confirmed.Id, remaining.ActiveProfileId);
+        var afterDelete = controller.Delete(confirmed.Id, "B");
+        Assert.Empty(afterDelete.Profiles);
+    }
+
+    [Fact]
+    public void EditManualProfile_WithNewId_RevealsPreviousSubscriptionVersion()
+    {
+        var subscribed = ParseReality("Исходный");
+        _store.SyncForSubscription("feed", [subscribed]);
+        _service.UpsertFromVlessLink(RealityLink, "Ручной", OutboundEngine.SingBox);
+        var controller = new ProfileManagementController(_service, subscribed.Id);
+
+        var edited = controller.Edit(subscribed.Id, XhttpLink, "Новый", OutboundEngine.Xray);
+
+        var reopened = new ProfileStorePort(new FakeAppPathsPort(_root));
+        Assert.Equal("Исходный", Assert.Single(reopened.Load(), p => p.Id == subscribed.Id).Name);
+        Assert.Null(Assert.Single(reopened.Load(), p => p.Id == edited.Id).SubscriptionId);
+        Assert.Equal(edited.Id, controller.Load().ActiveProfileId);
+    }
+
+    private static VpnProfile ParseReality(string name)
+    {
+        var parsed = new ProfileParserPort().ParseVlessLink(RealityLink);
+        parsed.Name = name;
+        return parsed;
     }
 
     public void Dispose()

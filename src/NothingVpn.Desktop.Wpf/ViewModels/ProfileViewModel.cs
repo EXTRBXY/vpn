@@ -13,7 +13,7 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     private readonly IProfileManagementController _controller;
     private readonly RelayCommand _editCommand;
     private readonly RelayCommand _deleteCommand;
-    private VpnProfile? _selectedProfile;
+    private ProfileListItem? _selectedProfile;
 
     public ProfileViewModel(IProfileManagementController controller, SubscriptionViewModel subscriptionManager)
     {
@@ -26,7 +26,7 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
         };
         AddCommand = new RelayCommand(() => EditRequested?.Invoke(this, null));
         _editCommand = new RelayCommand(RequestEdit, () => SelectedProfile is not null);
-        _deleteCommand = new RelayCommand(() => DeleteRequested?.Invoke(this, SelectedProfile), () => SelectedProfile is not null);
+        _deleteCommand = new RelayCommand(() => DeleteRequested?.Invoke(this, SelectedProfile?.Profile), () => SelectedProfile is not null);
         EditCommand = _editCommand;
         DeleteCommand = _deleteCommand;
         Reload();
@@ -37,13 +37,13 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     public event EventHandler<VpnProfile?>? DeleteRequested;
     public event EventHandler<string?>? ProfilesChanged;
 
-    public ObservableCollection<VpnProfile> Profiles { get; } = [];
+    public ObservableCollection<ProfileListItem> Profiles { get; } = [];
     public SubscriptionViewModel SubscriptionManager { get; }
     public ICommand AddCommand { get; }
     public ICommand EditCommand { get; }
     public ICommand DeleteCommand { get; }
 
-    public VpnProfile? SelectedProfile
+    public ProfileListItem? SelectedProfile
     {
         get => _selectedProfile;
         set
@@ -62,11 +62,16 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     public void Reload(string? preferredId = null)
     {
         var snapshot = _controller.Load();
-        var selectionId = preferredId ?? SelectedProfile?.Id ?? snapshot.ActiveProfileId;
+        var selectionId = preferredId ?? SelectedProfile?.Profile.Id ?? snapshot.ActiveProfileId;
+        var sources = SubscriptionManager.LoadProfileSources();
         Profiles.Clear();
-        foreach (var profile in snapshot.Profiles) Profiles.Add(profile);
+        foreach (var profile in snapshot.Profiles)
+        {
+            var sourceIds = sources.GetValueOrDefault(profile.Id) ?? [profile.SubscriptionId];
+            Profiles.Add(new ProfileListItem(profile, SubscriptionManager.DescribeSources(sourceIds)));
+        }
         SelectedProfile = Profiles.FirstOrDefault(x =>
-            string.Equals(x.Id, selectionId, StringComparison.OrdinalIgnoreCase));
+            string.Equals(x.Profile.Id, selectionId, StringComparison.OrdinalIgnoreCase));
     }
 
     public VpnProfile Save(VpnProfile? existing, string link, string? name, OutboundEngine engine)
@@ -82,12 +87,12 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     public void DeleteSelected()
     {
         if (SelectedProfile is null) return;
-        Delete(SelectedProfile.Id);
+        Delete(SelectedProfile.Profile.Id, SelectedProfile.Profile.SubscriptionId);
     }
 
-    public void Delete(string profileId)
+    public void Delete(string profileId, string? subscriptionId = null)
     {
-        var snapshot = _controller.Delete(profileId);
+        var snapshot = _controller.Delete(profileId, subscriptionId);
         Reload(snapshot.ActiveProfileId);
         // Let the home screen resolve the current persisted selection; the profile
         // manager's initial selection may predate a user change on the home screen.
@@ -99,9 +104,11 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     private void RequestEdit()
     {
         if (SelectedProfile is not null)
-            EditRequested?.Invoke(this, SelectedProfile);
+            EditRequested?.Invoke(this, SelectedProfile.Profile);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    public sealed record ProfileListItem(VpnProfile Profile, string Sources);
 }

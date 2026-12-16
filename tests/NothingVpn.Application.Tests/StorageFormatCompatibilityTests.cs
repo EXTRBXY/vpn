@@ -16,6 +16,7 @@ namespace NothingVpn.Application.Tests;
 /// Файлы текущей схемы (NV1 + DPAPI CurrentUser + camelCase JSON) должны читаться после рефакторинга.
 /// JSON ниже — фиксированный снимок схемы версии 0.6.8; не обновляйте его вслед за кодом.
 /// </summary>
+[Collection("StorageIssueRegistry")]
 public sealed class StorageFormatCompatibilityTests : IDisposable
 {
     private const string StateJson = """
@@ -180,6 +181,8 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
         var state = new StateStorePort(paths).Load();
 
         Assert.Equal("a1b2c3d4e5f60718", state.ActiveProfileId);
+        Assert.False(state.ProfileSelectionRequired);
+        Assert.Null(state.DisconnectedProfileId);
         Assert.Equal("tun", state.Mode.ToValue());
         Assert.Equal([@"C:\Program Files\App\app.exe"], state.TunAppProcessPaths);
         Assert.Equal(
@@ -370,6 +373,8 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
         Assert.Equal(1024, subscription.UserInfo.Upload);
         Assert.Equal(2048, subscription.UserInfo.Download);
         Assert.Equal(1073741824, subscription.UserInfo.Total);
+        Assert.False(subscription.UseSystemProxy);
+        Assert.True(subscription.UserInfo.ExpirationKnown);
         Assert.Equal(new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.Zero), subscription.UserInfo.ExpireUtc);
     }
 
@@ -387,8 +392,47 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
         Assert.Equal(24, subscription.UpdateIntervalHours);
         Assert.Null(subscription.LastSyncUtc);
         Assert.Null(subscription.LastError);
-        Assert.Equal(0, subscription.UserInfo.Total);
+        Assert.False(subscription.UseSystemProxy);
+        Assert.Null(subscription.UserInfo.Total);
+        Assert.False(subscription.UserInfo.ExpirationKnown);
         Assert.Null(subscription.UserInfo.ExpireUtc);
+    }
+
+    [Fact]
+    public void SubscriptionStorePort_UnknownCountersRemainReadableByClientsExpectingLongs()
+    {
+        var paths = new FakeAppPathsPort(_root);
+        var store = new SubscriptionStorePort(paths);
+        store.Upsert(new SubscriptionModel { Id = "missing" });
+        store.Upsert(new SubscriptionModel { Id = "zero", UserInfo = new() { Total = 0 } });
+        using var file = JsonDocument.Parse(ReadEncrypted(paths.Get().SubscriptionsJsonPath));
+        var missing = file.RootElement[0];
+        foreach (var field in new[] { "upload", "download", "total" })
+            Assert.False(missing.TryGetProperty(field, out _));
+        Assert.Equal(0, file.RootElement[1].GetProperty("total").GetInt64());
+        var reloaded = store.Load();
+        Assert.Null(reloaded[0].UserInfo.Total);
+        Assert.Equal(0, reloaded[1].UserInfo.Total);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SubscriptionWrites_DoNotOverwriteUnreadableData(bool profiles)
+    {
+        var paths = new FakeAppPathsPort(_root);
+        var file = profiles ? paths.Get().ProfilesJsonPath : paths.Get().SubscriptionsJsonPath;
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(file, "broken primary");
+        File.WriteAllText(file + ".bak", "broken backup");
+        if (profiles)
+            Assert.Throws<InvalidDataException>(() =>
+                new ProfileStorePort(paths).SyncForSubscription("s", [new VpnProfile { Id = "p" }]));
+        else
+            Assert.Throws<InvalidDataException>(() =>
+                new SubscriptionStorePort(paths).Upsert(new SubscriptionModel { Id = "s" }));
+        Assert.Equal("broken primary", File.ReadAllText(file));
+        Assert.Equal("broken backup", File.ReadAllText(file + ".bak"));
     }
 
     [Fact]
@@ -415,7 +459,10 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
             UserRuleSets = [new UserRuleSetModel()]
         });
         new ProfileStorePort(paths).Upsert(new VpnProfile { Id = "p" });
-        new SubscriptionStorePort(paths).Upsert(new SubscriptionModel { Id = "s" });
+        new SubscriptionStorePort(paths).Upsert(new SubscriptionModel
+        {
+            Id = "s", UserInfo = new() { Upload = 1, Download = 2, Total = 3 }
+        });
 
         using var state = JsonDocument.Parse(ReadEncrypted(paths.Get().StateJsonPath));
         Assert.Equal(StateSchema, PropertyNames(state.RootElement));
@@ -441,7 +488,7 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
 
     private static readonly string[] StateSchema =
     [
-        "activeProfileId", "mode", "tunAppProcessPaths", "domainExceptions", "userRuleSets",
+        "activeProfileId", "disconnectedProfileId", "profileSelectionRequired", "mode", "tunAppProcessPaths", "domainExceptions", "userRuleSets",
         "builtinRuleSetsAutoUpdate", "builtinRuleSetsUpdateIntervalHours", "builtinRuleSetsLastAutoUpdateUtc",
         "localMixedPort", "proxyWasEnabledByUs",
         "previousProxySettings", "proxyOverride", "tunInterfaceName", "tunAddressCidr", "tunMtu", "tunStack",
@@ -465,8 +512,8 @@ public sealed class StorageFormatCompatibilityTests : IDisposable
 
     private static readonly string[] SubscriptionSchema =
     [
-        "id", "name", "url", "enabled", "lastSyncUtc", "lastError", "updateIntervalHours", "upload", "download",
-        "total", "expireUtc"
+        "id", "name", "url", "enabled", "useSystemProxy", "lastSyncUtc", "lastError", "updateIntervalHours",
+        "upload", "download", "total", "expireUtc", "expirationKnown"
     ];
 
     private static string[] PropertyNames(JsonElement element) =>

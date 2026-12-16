@@ -10,11 +10,10 @@ public static class SubscriptionUserinfoParser
         if (string.IsNullOrWhiteSpace(header))
             return false;
 
-        long upload = 0;
-        long download = 0;
-        long total = 0;
-        long expire = 0;
-        var found = false;
+        long? upload = null;
+        long? download = null;
+        long? total = null;
+        long? expire = null;
 
         foreach (var part in header.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -24,33 +23,29 @@ public static class SubscriptionUserinfoParser
 
             var key = part[..idx].Trim();
             var value = part[(idx + 1)..].Trim();
-            if (!long.TryParse(value, out var number))
+            if (!long.TryParse(value, out var number) || number < 0)
                 continue;
 
-            found = true;
             if (key.Equals("upload", StringComparison.OrdinalIgnoreCase))
                 upload = number;
             else if (key.Equals("download", StringComparison.OrdinalIgnoreCase))
                 download = number;
             else if (key.Equals("total", StringComparison.OrdinalIgnoreCase))
                 total = number;
-            else if (key.Equals("expire", StringComparison.OrdinalIgnoreCase))
+            else if (key.Equals("expire", StringComparison.OrdinalIgnoreCase) && number <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
                 expire = number;
         }
 
-        if (!found)
+        if (upload is null && download is null && total is null && expire is null)
             return false;
-
-        DateTimeOffset? expireUtc = null;
-        if (expire > 0)
-            expireUtc = DateTimeOffset.FromUnixTimeSeconds(expire);
 
         info = new SubscriptionUserInfo
         {
             Upload = upload,
             Download = download,
             Total = total,
-            ExpireUtc = expireUtc
+            ExpireUtc = expire is > 0 ? DateTimeOffset.FromUnixTimeSeconds(expire.Value) : null,
+            ExpirationKnown = expire.HasValue
         };
         return true;
     }

@@ -1,92 +1,138 @@
-﻿using System.Text.Json;
-using NothingVpn.Application.Models;
+﻿using NothingVpn.Application.Models;
 using NothingVpn.Infrastructure.Security;
+using NothingVpn.Domain.Subscriptions;
 
 namespace NothingVpn.Infrastructure.Store;
 
 internal sealed class JsonProfileStore
 {
+    private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
     private readonly string _path;
 
-    public JsonProfileStore(string path) => _path = path;
+    public JsonProfileStore(string path) => _path = Path.GetFullPath(path);
 
-    public IReadOnlyList<VpnProfile> Load()
+    public IReadOnlyList<VpnProfile> Load() => VisibleProfiles(LoadAll());
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string?>> LoadSources() => LoadAll()
+        .GroupBy(profile => profile.Id, IdComparer)
+        .ToDictionary(group => group.Key, group => (IReadOnlyList<string?>)group.Select(profile => profile.SubscriptionId)
+            .Distinct(IdComparer).Order(IdComparer).ToArray(), IdComparer);
+
+    public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile, bool preserveEngine)
     {
-        return DpapiJsonFile.LoadOrDefault(_path, defaultFactory: () => new List<VpnProfile>());
-    }
-
-    public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile)
-    {
-        var list = Load().ToList();
-        var idx = list.FindIndex(p => string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase));
-        if (idx >= 0) list[idx] = profile;
-        else list.Add(profile);
-
-        Save(list);
-        return list;
-    }
-
-    public IReadOnlyList<VpnProfile> Delete(string profileId)
-    {
-        var list = Load().ToList();
-        list.RemoveAll(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
-        Save(list);
-        return list;
-    }
-
-    public (IReadOnlyList<VpnProfile> Profiles, int Added, int Updated, int Removed) SyncForSubscription(
-        string subscriptionId,
-        IReadOnlyList<VpnProfile> profilesFromSubscription)
-    {
-        var list = Load().ToList();
-        var existingForSub = list
-            .Where(p => string.Equals(p.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        var existingIds = existingForSub.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var newIds = profilesFromSubscription.Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var removed = list.RemoveAll(p =>
-            string.Equals(p.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase) &&
-            !newIds.Contains(p.Id));
-
-        var added = 0;
-        var updated = 0;
-        foreach (var profile in profilesFromSubscription)
+        lock (DpapiJsonFile.GetFileLock(_path))
         {
-            profile.SubscriptionId = subscriptionId;
-            var wasExisting = existingIds.Contains(profile.Id);
-            var idx = list.FindIndex(p => string.Equals(p.Id, profile.Id, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0)
+            var list = DpapiJsonFile.LoadForUpdate<List<VpnProfile>>(_path);
+            var index = list.FindIndex(p => IdComparer.Equals(p.Id, profile.Id) &&
+                                            IdComparer.Equals(p.SubscriptionId, profile.SubscriptionId));
+            if (index >= 0)
             {
-                profile.Engine = list[idx].Engine;
-                list[idx] = profile;
-                if (wasExisting)
-                    updated++;
-                else
-                    added++;
+                if (preserveEngine)
+                    profile.Engine = list[index].Engine;
+                list[index] = profile;
             }
             else
             {
                 list.Add(profile);
-                added++;
             }
+
+            Save(list);
+            return VisibleProfiles(list);
         }
-
-        Save(list);
-        return (list, added, updated, removed);
     }
 
-    public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId)
+    public IReadOnlyList<VpnProfile> Delete(string profileId, string? subscriptionId = null)
     {
-        var list = Load().ToList();
-        list.RemoveAll(p => string.Equals(p.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase));
-        Save(list);
-        return list;
+        lock (DpapiJsonFile.GetFileLock(_path))
+        {
+            var list = DpapiJsonFile.LoadForUpdate<List<VpnProfile>>(_path);
+            // За время подтверждения удаления видимая версия могла смениться.
+            if (list.RemoveAll(p => IdComparer.Equals(p.Id, profileId) &&
+                                    IdComparer.Equals(p.SubscriptionId, subscriptionId)) > 0)
+                Save(list);
+
+            return VisibleProfiles(list);
+        }
     }
 
-    private void Save(List<VpnProfile> profiles)
+    public ProfileSyncResult SyncForSubscription(
+        string subscriptionId,
+        IReadOnlyList<VpnProfile> profilesFromSubscription,
+        Action<ProfileSyncResult>? commit,
+        bool removalConfirmed)
     {
-        DpapiJsonFile.Save(_path, profiles);
+        lock (DpapiJsonFile.GetFileLock(_path))
+        {
+            var current = DpapiJsonFile.LoadForUpdate<List<VpnProfile>>(_path);
+            var incoming = profilesFromSubscription.DistinctBy(p => p.Id, IdComparer).ToDictionary(p => p.Id, IdComparer);
+            var existingIds = current.Where(p => IdComparer.Equals(p.SubscriptionId, subscriptionId))
+                .Select(p => p.Id).ToHashSet(IdComparer);
+            if (!removalConfirmed && SubscriptionSyncPolicy.RequiresConfirmation(
+                    existingIds.Count, existingIds.Count(id => !incoming.ContainsKey(id))))
+                return new ProfileSyncResult { RequiresConfirmation = true };
+
+            var list = new List<VpnProfile>(current.Count + incoming.Count);
+            var updated = 0;
+            var removed = 0;
+            foreach (var profile in current)
+            {
+                if (!IdComparer.Equals(profile.SubscriptionId, subscriptionId))
+                {
+                    list.Add(profile);
+                }
+                else if (incoming.Remove(profile.Id, out var replacement))
+                {
+                    replacement.SubscriptionId = subscriptionId;
+                    replacement.Engine = profile.Engine;
+                    list.Add(replacement);
+                    updated++;
+                }
+                else
+                {
+                    removed++;
+                }
+            }
+
+            foreach (var profile in incoming.Values)
+            {
+                profile.SubscriptionId = subscriptionId;
+                list.Add(profile);
+            }
+
+            var result = new ProfileSyncResult
+            {
+                Profiles = VisibleProfiles(list),
+                Added = incoming.Count,
+                Updated = updated,
+                Removed = removed
+            };
+            DpapiJsonFile.SaveWithRollback(_path, list, current, () => commit?.Invoke(result));
+            return result;
+        }
     }
+
+    public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId, Action<IReadOnlyList<VpnProfile>>? commit)
+    {
+        lock (DpapiJsonFile.GetFileLock(_path))
+        {
+            var current = DpapiJsonFile.LoadForUpdate<List<VpnProfile>>(_path);
+            var list = current.Where(p => !IdComparer.Equals(p.SubscriptionId, subscriptionId)).ToList();
+            var visible = VisibleProfiles(list);
+            if (list.Count == current.Count)
+                commit?.Invoke(visible);
+            else
+                DpapiJsonFile.SaveWithRollback(_path, list, current, () => commit?.Invoke(visible));
+            return visible;
+        }
+    }
+
+    private List<VpnProfile> LoadAll() => DpapiJsonFile.LoadOrDefault(_path, static () => new List<VpnProfile>());
+
+    private static IReadOnlyList<VpnProfile> VisibleProfiles(List<VpnProfile> profiles) => profiles
+        .GroupBy(p => p.Id, IdComparer)
+        .Select(group => group.FirstOrDefault(p => p.SubscriptionId is null) ??
+                         group.MinBy(p => p.SubscriptionId, IdComparer)!)
+        .ToList();
+
+    private void Save(List<VpnProfile> profiles) => DpapiJsonFile.Save(_path, profiles);
 }
-

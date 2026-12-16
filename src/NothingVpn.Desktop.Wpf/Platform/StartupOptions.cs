@@ -26,7 +26,7 @@ internal sealed record StartupOptions(bool Start, string? Mode, string? ProfileI
             if (Read(args, ref i, "--mode", out var value))
                 mode = value;
             else if (Read(args, ref i, "--profile", out value))
-                profile = value;
+                profile = value ?? string.Empty;
         }
         return new(start, mode, profile);
     }

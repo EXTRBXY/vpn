@@ -5,6 +5,7 @@ namespace NothingVpn.Application.Ports;
 public interface ISubscriptionStorePort
 {
     IReadOnlyList<SubscriptionModel> Load();
-    SubscriptionModel Upsert(SubscriptionModel subscription);
-    IReadOnlyList<SubscriptionModel> Delete(string subscriptionId);
+    IReadOnlyList<SubscriptionModel> LoadForUpdate();
+    SubscriptionModel Upsert(SubscriptionModel subscription, Action? commit = null);
+    IReadOnlyList<SubscriptionModel> Delete(string subscriptionId, Action? commit = null);
 }

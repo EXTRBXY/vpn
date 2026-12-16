@@ -10,6 +10,8 @@ internal sealed class JsonStateStore
 
     public JsonStateStore(string path) => _path = path;
 
+    public AppStateModel LoadForUpdate() => DpapiJsonFile.LoadForUpdate<AppStateModel>(_path);
+
     public AppStateModel Load()
     {
         return DpapiJsonFile.LoadOrDefault(_path, defaultFactory: () => new AppStateModel());

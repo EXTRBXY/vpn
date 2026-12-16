@@ -117,7 +117,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (_loadingProfiles || _connectionBusy || _connectionController.IsRunning) return;
             if (ReferenceEquals(_selectedProfile, value)) return;
-            try { _screenController.SelectProfile(_state, value?.Id); _selectedProfile = value; }
+            try
+            {
+                _screenController.SelectProfile(_state, value?.Id);
+                _selectedProfile = value;
+                ErrorMessage = null;
+            }
             catch (Exception ex) { ErrorMessage = ex.Message; }
             OnPropertyChanged();
             RefreshViewState();
@@ -164,7 +169,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string RuleSetsDetail => _viewState?.RuleSetsText ?? "—";
     public string? ErrorMessage
     {
-        get => _errorMessage;
+        get => _errorMessage ?? (_state.ProfileSelectionRequired
+            ? "Выбранный профиль больше недоступен. Выберите другой профиль для следующего подключения."
+            : null);
         private set
         {
             _errorMessage = value;
@@ -185,9 +192,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (ConnectionPolicy.Modes.TryParse(options.Mode, out var mode))
             SelectedMode = Modes.FirstOrDefault(x => x.Id == mode) ?? SelectedMode;
-        if (!string.IsNullOrWhiteSpace(options.ProfileId))
-            SelectedProfile = Profiles.FirstOrDefault(x =>
-                string.Equals(x.Id, options.ProfileId, StringComparison.OrdinalIgnoreCase)) ?? SelectedProfile;
+        if (options.ProfileId is not null)
+        {
+            var requested = Profiles.FirstOrDefault(x =>
+                string.Equals(x.Id, options.ProfileId, StringComparison.OrdinalIgnoreCase));
+            if (requested is null)
+            {
+                ErrorMessage = "Запрошенный профиль не найден. Выберите другой профиль.";
+                return;
+            }
+            SelectedProfile = requested;
+            if (SelectedProfile != requested)
+                return;
+        }
         if (options.Start && !_connectionController.IsRunning)
             await ToggleConnectionAsync();
     }
@@ -241,7 +258,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             else if (SelectedProfile is not null && SelectedMode is not null)
             {
                 _state.Mode = SelectedMode.Id;
-                _screenController.SelectProfile(_state, SelectedProfile.Id);
                 await _connectionController.StartAsync(SelectedProfile.Id);
             }
         }
@@ -286,13 +302,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _viewState = ConnectionViewStateFactory.Create(
             _state,
             SelectedProfile,
-            _connectionController.IsRunning,
+            _connectionController.GetStatus(),
+            Profiles,
             _connectionController.IsAdministrator);
         foreach (var name in new[]
         {
             nameof(CanEdit), nameof(CanStart), nameof(CanStop), nameof(StatusText), nameof(StatusDetail),
             nameof(ConnectionActionText), nameof(StatusBrush), nameof(ActionBrush), nameof(ProfileDetail),
-            nameof(ModeDetail), nameof(DnsDetail), nameof(RuleSetsDetail)
+            nameof(ModeDetail), nameof(DnsDetail), nameof(RuleSetsDetail),
+            nameof(ErrorMessage), nameof(ErrorVisibility)
         }) OnPropertyChanged(name);
         _toggleCommand.RaiseCanExecuteChanged();
     }

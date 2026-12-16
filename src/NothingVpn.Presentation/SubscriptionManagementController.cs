@@ -14,8 +14,10 @@ public sealed class SubscriptionManagementController : ISubscriptionManagementCo
 
     public IReadOnlyList<SubscriptionModel> Load() => _subscriptionService.GetSubscriptions();
 
-    public SubscriptionModel Save(string? id, string name, string url, bool enabled) =>
-        _subscriptionService.AddOrUpdate(id, name, url, enabled);
+    public IReadOnlyDictionary<string, IReadOnlyList<string?>> LoadProfileSources() => _subscriptionService.GetProfileSources();
+
+    public SubscriptionModel Save(string? id, string name, string url, bool enabled, bool useSystemProxy = false) =>
+        _subscriptionService.AddOrUpdate(id, name, url, enabled, useSystemProxy);
 
     public void Delete(string id) => _subscriptionService.Delete(id);
 
@@ -38,13 +40,13 @@ public sealed class SubscriptionManagementController : ISubscriptionManagementCo
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 results.Add(new SubscriptionRefreshResult
                 {
                     SubscriptionId = id,
                     Success = false,
-                    Error = ex.Message
+                    Error = SubscriptionErrorMessages.SaveFailed
                 });
             }
         }

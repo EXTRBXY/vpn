@@ -34,6 +34,7 @@
 | WPF | `SettingsViewModelTests` (реальные контроллеры, изолированное хранилище; разделы настроек и одно сохранение), `UpdateViewModelTests` (в том числе порядок обновления: проверки до выхода, запуск установщика — только после выхода), `WpfSettingsBindingTests` (настоящие контролы на STA-потоке, в том числе фильтр уровня журнала в «Диагностике»), `AsyncRelayCommandTests`, `GlobalExceptionHandlerTests` (журнал с маскированием, сообщение, аварийная остановка VPN — без настоящего падения процесса) |
 | Архитектура | `WpfLayerBoundaryTests` — сборка WPF не ссылается на Infrastructure вне `Composition/` (сигнатуры, IL методов, XAML) |
 | Характеризационные | `SingBoxConfigGoldenTests` (эталоны в `Golden/SingBox`), `StorageRoundtripTests`, `StorageFormatCompatibilityTests`, `VlessStableIdTests` |
+| Согласованность подписок | `SubscriptionStorageTransactionTests` проверяет обновление и удаление при блокировке файлов Windows, повторное открытие, откат скрытых версий, выбора и метаданных, успешную повторную попытку. `ProfileEngineSelectionTests` проверяет совпадения ручного и подписных источников. |
 
 Фейки объявлены внутри каждого тестового класса (`private sealed class Fake…`); общей библиотеки тестовых двойников
 нет. Фейки `ISettingsService` обязаны реализовать `UpdateState` (default-реализации в интерфейсе нет). Тесты гонок

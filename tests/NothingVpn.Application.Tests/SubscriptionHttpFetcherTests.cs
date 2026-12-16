@@ -34,7 +34,7 @@ public sealed class SubscriptionHttpFetcherTests
         var result = await Create(new StreamContent(stream), TimeSpan.FromMilliseconds(100))
             .FetchAsync("https://subscription.example/list").WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(result.Success);
-        Assert.Equal("Timeout.", result.Error);
+        Assert.Equal(NothingVpn.Application.Models.SubscriptionErrorMessages.Timeout, result.Error);
         Assert.True(stream.ReadStarted);
         Assert.True(stream.Disposed);
     }
@@ -44,12 +44,10 @@ public sealed class SubscriptionHttpFetcherTests
     {
         using var stream = new StalledStream();
         using var cancellation = new CancellationTokenSource();
-        var pending = Create(new StreamContent(stream)).FetchAsync("https://subscription.example/list", cancellation.Token);
+        var pending = Create(new StreamContent(stream)).FetchAsync("https://subscription.example/list", cancellationToken: cancellation.Token);
         await stream.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         cancellation.Cancel();
-        var result = await pending.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(result.Success);
-        Assert.Equal("Загрузка отменена.", result.Error);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.True(stream.Disposed);
     }
 
@@ -87,13 +85,64 @@ public sealed class SubscriptionHttpFetcherTests
         Assert.Equal(SubscriptionHttpFetcher.MaximumBodyBytes, result.Body.Length);
     }
 
-    private static SubscriptionHttpFetcher Create(HttpContent content, TimeSpan? timeout = null) =>
-        new(() => new ResponseHandler(content), timeout ?? TimeSpan.FromSeconds(10));
+    [Theory]
+    [InlineData(HttpStatusCode.PartialContent, false, NothingVpn.Application.Models.SubscriptionFetchFailure.Incomplete)]
+    [InlineData(HttpStatusCode.OK, true, NothingVpn.Application.Models.SubscriptionFetchFailure.Incomplete)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false, NothingVpn.Application.Models.SubscriptionFetchFailure.Transport)]
+    public async Task FetchAsync_RejectsOtherStatusesAndContentRange(HttpStatusCode status, bool range,
+        NothingVpn.Application.Models.SubscriptionFetchFailure reason)
+    {
+        using var content = new StringContent("vless://link");
+        if (range)
+            content.Headers.ContentRange = new ContentRangeHeaderValue(0, 10, 25);
 
-    private sealed class ResponseHandler(HttpContent content) : HttpMessageHandler
+        var result = await new SubscriptionHttpFetcher(_ => new ResponseHandler(content, status), TimeSpan.FromSeconds(10))
+            .FetchAsync("https://subscription.example/list");
+
+        Assert.False(result.Success);
+        Assert.Equal(reason, result.Failure);
+        Assert.Empty(result.Body);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FetchAsync_UsesConfiguredHandler(bool useProxy)
+    {
+        using var handler = SubscriptionHttpFetcher.CreateHandler(useProxy);
+        Assert.Equal(useProxy, handler.UseProxy);
+        Assert.Null(handler.Proxy);
+        using var content = new StringContent("vless://link");
+        bool? proxyUsed = null;
+        var fetcher = new SubscriptionHttpFetcher(proxy =>
+        {
+            proxyUsed = proxy;
+            return new ResponseHandler(content);
+        }, TimeSpan.FromSeconds(10));
+        Assert.True((await fetcher.FetchAsync("https://subscription.example/list", useProxy)).Success);
+        Assert.Equal(useProxy, proxyUsed);
+    }
+
+    [Fact]
+    public async Task FetchAsync_RejectsInvalidUtf8AndMismatchedLength()
+    {
+        using var invalid = new ByteArrayContent([0xff]);
+        var response = await Create(invalid).FetchAsync("https://subscription.example/list");
+        Assert.Equal(NothingVpn.Application.Models.SubscriptionFetchFailure.InvalidEncoding, response.Failure);
+
+        using var truncated = new StringContent("vless://link");
+        truncated.Headers.ContentLength = 100;
+        response = await Create(truncated).FetchAsync("https://subscription.example/list");
+        Assert.Equal(NothingVpn.Application.Models.SubscriptionFetchFailure.Incomplete, response.Failure);
+    }
+
+    private static SubscriptionHttpFetcher Create(HttpContent content, TimeSpan? timeout = null) =>
+        new(_ => new ResponseHandler(content), timeout ?? TimeSpan.FromSeconds(10));
+
+    private sealed class ResponseHandler(HttpContent content, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            Task.FromResult(new HttpResponseMessage(status) { Content = content });
     }
 
     private sealed class CountedBodyStream(byte[] bytes) : MemoryStream(bytes)

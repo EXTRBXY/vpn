@@ -69,7 +69,7 @@ public partial class ProfilesView : System.Windows.Controls.UserControl
             MessageBoxResult.No);
         if (result == MessageBoxResult.Yes)
         {
-            try { ViewModel.Delete(profile.Id); }
+            try { ViewModel.Delete(profile.Id, profile.SubscriptionId); }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, "Удаление профиля", MessageBoxButton.OK, MessageBoxImage.Error);

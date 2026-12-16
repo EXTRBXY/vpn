@@ -102,8 +102,9 @@ rule-set. Побочный эффект в операции чтения, к т�
   `GetAwaiter().GetResult()`; тайм-аут `sing-box check` — 2 с (та же константа, что для остановки), на холодном
   старте может не хватить.
 - `SingBoxRunner.Stop` убивает процесс без штатной остановки — проверить очистку маршрутов TUN.
-- `InstallerUpdateService` скачивает через системный прокси, остальные HTTP-клиенты — без прокси.
-- `SubscriptionService.ClearActiveProfileIfMissing` меняет локальную копию `state`, которая дальше не используется.
+- `InstallerUpdateService` скачивает через системный прокси. Для подписок системный прокси включается отдельно.
+- Исправлено в рамках [работы над подписками](SUBSCRIPTION-RELIABILITY.md). `ClearActiveProfileIfMissing`
+  сверяет актуальный выбор и сохраняет требование повторного выбора при исчезновении последней версии профиля.
 - `TunBootstrapPolicy.ResolveDefaultDomainResolver` игнорирует параметр `useDohResolver`.
 - ~~Генератор подставляет DoH-сервер `1.1.1.1` при пустом значении, тогда как значение по умолчанию везде `8.8.8.8`.~~
   Исправлено на шаге 3: подставляется `DnsPolicy.DefaultDohServer`.
@@ -376,7 +377,7 @@ Infrastructure; sing-box запускает служба `NothingVpn` по ти�
   целостность держится на HTTPS и allowlist хостов ([SECURITY.md](SECURITY.md)).
 - **Пункты 2.5**, в первую очередь штатная остановка sing-box: `SingBoxRunner.Stop` убивает процесс — очистку
   маршрутов TUN проверить; блокирующий `ValidateConfig` с тайм-аутом 2 с; скачивание установщика через системный
-  прокси; мелочи `ClearActiveProfileIfMissing` и `ResolveDefaultDomainResolver`.
+  прокси и неиспользуемый параметр `ResolveDefaultDomainResolver`.
 - **Ограничения маскирования журнала**: `LogRedactor` не узнаёт адрес сервера и URL подписки без `/sub/` — их не
   передают в журнал вовсе (CLAUDE.md, «Подводные камни»; [SECURITY.md](SECURITY.md)).
 - Открытые мелочи 3.8: статический `StorageIssueRegistry`, стор без кэша, нет общего набора тестовых двойников,
