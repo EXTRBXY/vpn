@@ -9,6 +9,8 @@ public sealed class SubscriptionRefreshResult
     public int Updated { get; init; }
     public int Removed { get; init; }
     public int SkippedNonVless { get; init; }
+    public int SkippedDuplicates { get; init; }
+    public bool Superseded { get; init; }
     public IReadOnlyList<string> ParseErrors { get; init; } = Array.Empty<string>();
     public bool ActiveProfileCleared { get; init; }
 }

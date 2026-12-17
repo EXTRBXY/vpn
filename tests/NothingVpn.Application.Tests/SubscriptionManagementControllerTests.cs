@@ -27,7 +27,7 @@ public sealed class SubscriptionManagementControllerTests
         var results = await controller.RefreshAllAsync(new[] { "broken", "working" });
 
         Assert.False(results[0].Success);
-        Assert.Equal("Refresh failed.", results[0].Error);
+        Assert.Equal(SubscriptionErrorMessages.SaveFailed, results[0].Error);
         Assert.True(results[1].Success);
         Assert.Equal(new[] { "broken", "working" }, service.RefreshedIds);
     }
@@ -53,9 +53,10 @@ public sealed class SubscriptionManagementControllerTests
         public string? ThrowForId { get; init; }
 
         public IReadOnlyList<SubscriptionModel> GetSubscriptions() => Array.Empty<SubscriptionModel>();
+        public IReadOnlyDictionary<string, IReadOnlyList<string?>> GetProfileSources() => new Dictionary<string, IReadOnlyList<string?>>();
         public SubscriptionModel? GetSubscription(string subscriptionId) => null;
 
-        public SubscriptionModel AddOrUpdate(string? subscriptionId, string name, string url, bool enabled = true)
+        public SubscriptionModel AddOrUpdate(string? subscriptionId, string name, string url, bool enabled = true, bool useSystemProxy = false)
         {
             LastSaved = new SubscriptionModel { Id = subscriptionId ?? "new", Name = name, Url = url, Enabled = enabled };
             return LastSaved;

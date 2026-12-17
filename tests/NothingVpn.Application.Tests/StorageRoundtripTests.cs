@@ -101,6 +101,8 @@ public sealed class StorageRoundtripTests : IDisposable
     {
         DomainExceptions = [new() { Domain = "hitmos.fm", IncludeSubdomains = false, Enabled = false }],
         ActiveProfileId = "state-active-profile",
+        DisconnectedProfileId = "state-disconnected-profile",
+        ProfileSelectionRequired = true,
         Mode = ConnectionMode.TunApps,
         TunAppProcessPaths = [@"C:\Apps\one.exe", @"D:\Apps\two.exe"],
         UserRuleSets =
@@ -251,6 +253,7 @@ public sealed class StorageRoundtripTests : IDisposable
         Name = "subscription-name",
         Url = "https://subscription.example/path?token=abc",
         Enabled = false,
+        UseSystemProxy = true,
         LastSyncUtc = new DateTimeOffset(2026, 4, 5, 6, 7, 8, TimeSpan.FromHours(7)),
         LastError = "subscription-last-error",
         UpdateIntervalHours = 12,
@@ -259,7 +262,8 @@ public sealed class StorageRoundtripTests : IDisposable
             Upload = 1_111_111_111,
             Download = 2_222_222_222,
             Total = 3_333_333_333,
-            ExpireUtc = new DateTimeOffset(2027, 5, 6, 7, 8, 9, TimeSpan.Zero)
+            ExpireUtc = new DateTimeOffset(2027, 5, 6, 7, 8, 9, TimeSpan.Zero),
+            ExpirationKnown = true
         }
     };
 

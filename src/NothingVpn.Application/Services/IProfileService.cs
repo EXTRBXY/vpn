@@ -7,7 +7,7 @@ public interface IProfileService
 {
     IReadOnlyList<VpnProfile> GetProfiles();
     IReadOnlyList<VpnProfile> ImportFromVlessLink(string link);
-    IReadOnlyList<VpnProfile> DeleteProfile(string profileId);
+    IReadOnlyList<VpnProfile> DeleteProfile(string profileId, string? subscriptionId = null);
 
     bool TryParseVlessLink(string link, out VpnProfile profile);
 

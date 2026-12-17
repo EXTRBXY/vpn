@@ -42,12 +42,13 @@ public sealed class ProfileManagementController : IProfileManagementController
         return saved;
     }
 
-    public ProfileManagementSnapshot Delete(string profileId)
+    public ProfileManagementSnapshot Delete(string profileId, string? subscriptionId = null)
     {
         var deletedId = NormalizeId(profileId)
             ?? throw new ArgumentException("Profile id is required.", nameof(profileId));
-        var profiles = _profileService.DeleteProfile(deletedId);
-        if (string.Equals(_activeProfileId, deletedId, StringComparison.OrdinalIgnoreCase))
+        var profiles = _profileService.DeleteProfile(deletedId, subscriptionId);
+        if (string.Equals(_activeProfileId, deletedId, StringComparison.OrdinalIgnoreCase) &&
+            !profiles.Any(p => string.Equals(p.Id, deletedId, StringComparison.OrdinalIgnoreCase)))
             _activeProfileId = NormalizeId(profiles.FirstOrDefault()?.Id);
         return Snapshot(profiles);
     }

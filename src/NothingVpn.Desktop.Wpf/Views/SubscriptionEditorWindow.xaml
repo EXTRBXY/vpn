@@ -1,7 +1,7 @@
 <Window x:Class="NothingVpn.Desktop.Wpf.SubscriptionEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Подписка" Width="620" Height="460" MinWidth="520" MinHeight="380" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Title="Подписка" Width="620" Height="552" MinWidth="520" MinHeight="460" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Icon="../Assets/app.ico" Style="{StaticResource AppWindowStyle}">
     <Grid Margin="{StaticResource PagePadding}">
         <Grid.RowDefinitions>
@@ -16,6 +16,9 @@
                 <TextBlock Text="Адрес подписки" Foreground="{DynamicResource MutedBrush}" />
                 <TextBox x:Name="UrlBox" Margin="{StaticResource FieldMargin}" />
                 <CheckBox x:Name="EnabledBox" Content="Обновлять автоматически" IsChecked="True" />
+                <CheckBox x:Name="SystemProxyBox" Content="Использовать системный прокси для загрузки" Margin="0,16,0,0" />
+                <TextBlock Text="Для этой подписки клиент будет использовать настройки прокси Windows. По умолчанию загрузка идёт напрямую."
+                           Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
                 <TextBlock x:Name="ErrorText" Foreground="{DynamicResource DangerBrush}" Margin="0,12,0,0" Visibility="Collapsed" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>

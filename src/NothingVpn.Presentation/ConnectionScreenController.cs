@@ -27,22 +27,31 @@ public sealed class ConnectionScreenController : IConnectionScreenController
         var detourChanged = state.DnsDetour != normalizedDetour;
         state.DnsDetour = normalizedDetour;
 
-        var selected = profiles.FirstOrDefault(p =>
-            string.Equals(p.Id, state.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
-            ?? profiles.FirstOrDefault();
-        var selectedId = selected?.Id ?? string.Empty;
-        var selectionChanged = !string.Equals(state.ActiveProfileId ?? string.Empty, selectedId, StringComparison.OrdinalIgnoreCase);
-        if (selectionChanged)
-            state.ActiveProfileId = selectedId;
+        var activeId = state.ActiveProfileId;
+        var previousId = state.DisconnectedProfileId;
+        var required = state.ProfileSelectionRequired;
+        var selected = required ? null : profiles.FirstOrDefault(p =>
+            string.Equals(p.Id, activeId ?? previousId, StringComparison.OrdinalIgnoreCase));
+        var requireSelection = required || (selected is null && previousId is not null);
+        if (!requireSelection)
+            selected ??= profiles.FirstOrDefault();
+        var selectedId = requireSelection ? null : selected?.Id ?? string.Empty;
+        var selectionChanged = previousId is not null ||
+            !string.Equals(activeId ?? string.Empty, selectedId ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
         if (detourChanged || selectionChanged)
         {
             // DnsDetour приводит к допустимому значению сама запись (AppStateNormalizer).
             _settingsService.UpdateState(current =>
             {
-                if (selectionChanged)
-                    current.ActiveProfileId = selectedId;
+                if (selectionChanged && current.ProfileSelectionRequired == required &&
+                    current.ActiveProfileId == activeId && current.DisconnectedProfileId == previousId)
+                    SetSelection(current, selectedId, requireSelection);
+                state = current;
             });
+            if (selectionChanged)
+                selected = state.ProfileSelectionRequired ? null : profiles.FirstOrDefault(p =>
+                    string.Equals(p.Id, state.ActiveProfileId, StringComparison.OrdinalIgnoreCase));
         }
 
         return new ConnectionScreenSnapshot(state, profiles, selected);
@@ -59,8 +68,16 @@ public sealed class ConnectionScreenController : IConnectionScreenController
     public void SelectProfile(AppStateModel state, string? profileId)
     {
         var normalized = profileId?.Trim() ?? string.Empty;
-        _settingsService.UpdateState(current => current.ActiveProfileId = normalized);
-        state.ActiveProfileId = normalized;
+        _settingsService.UpdateState(current => SetSelection(current, normalized,
+            normalized.Length == 0 && current.ProfileSelectionRequired));
+        SetSelection(state, normalized, normalized.Length == 0 && state.ProfileSelectionRequired);
+    }
+
+    private static void SetSelection(AppStateModel state, string? id, bool required)
+    {
+        state.ActiveProfileId = id;
+        state.DisconnectedProfileId = null;
+        state.ProfileSelectionRequired = required;
     }
 
     private static void NormalizeCollections(AppStateModel state)

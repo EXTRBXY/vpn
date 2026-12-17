@@ -4,6 +4,7 @@ using NothingVpn.Infrastructure.Ports;
 
 namespace NothingVpn.Application.Tests;
 
+[Collection("StorageIssueRegistry")]
 public sealed class DpapiJsonFileTests : IDisposable
 {
     private readonly string _directory = Path.Combine(

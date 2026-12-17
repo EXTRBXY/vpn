@@ -58,7 +58,7 @@ public sealed class ProfileManagementControllerTests
         public IReadOnlyList<VpnProfile> GetProfiles() => _profiles;
         public IReadOnlyList<VpnProfile> ImportFromVlessLink(string link) => throw new NotSupportedException();
 
-        public IReadOnlyList<VpnProfile> DeleteProfile(string profileId)
+        public IReadOnlyList<VpnProfile> DeleteProfile(string profileId, string? subscriptionId = null)
         {
             DeletedIds.Add(profileId);
             _profiles.RemoveAll(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));

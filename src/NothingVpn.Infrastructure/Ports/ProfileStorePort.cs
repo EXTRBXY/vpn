@@ -15,25 +15,19 @@ public sealed class ProfileStorePort : IProfileStorePort
 
     public IReadOnlyList<VpnProfile> Load() => _store.Load();
 
-    public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile)
-        => _store.Upsert(profile);
+    public IReadOnlyDictionary<string, IReadOnlyList<string?>> LoadSources() => _store.LoadSources();
 
-    public IReadOnlyList<VpnProfile> Delete(string profileId)
-        => _store.Delete(profileId);
+    public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile, bool preserveEngine = false)
+        => _store.Upsert(profile, preserveEngine);
 
-    public ProfileSyncResult SyncForSubscription(string subscriptionId, IReadOnlyList<VpnProfile> profilesFromSubscription)
-    {
-        var (profiles, added, updated, removed) = _store.SyncForSubscription(subscriptionId, profilesFromSubscription);
-        return new ProfileSyncResult
-        {
-            Profiles = profiles,
-            Added = added,
-            Updated = updated,
-            Removed = removed
-        };
-    }
+    public IReadOnlyList<VpnProfile> Delete(string profileId, string? subscriptionId = null)
+        => _store.Delete(profileId, subscriptionId);
 
-    public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId)
-        => _store.DeleteBySubscription(subscriptionId);
+    public ProfileSyncResult SyncForSubscription(string subscriptionId, IReadOnlyList<VpnProfile> profilesFromSubscription,
+        Action<ProfileSyncResult>? commit = null, bool removalConfirmed = false) =>
+        _store.SyncForSubscription(subscriptionId, profilesFromSubscription, commit, removalConfirmed);
+
+    public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId, Action<IReadOnlyList<VpnProfile>>? commit = null)
+        => _store.DeleteBySubscription(subscriptionId, commit);
 }
 

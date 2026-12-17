@@ -4,5 +4,5 @@ namespace NothingVpn.Application.Ports;
 
 public interface ISubscriptionFetcherPort
 {
-    Task<SubscriptionFetchResult> FetchAsync(string url, CancellationToken cancellationToken = default);
+    Task<SubscriptionFetchResult> FetchAsync(string url, bool useSystemProxy = false, CancellationToken cancellationToken = default);
 }

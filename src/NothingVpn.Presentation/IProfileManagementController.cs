@@ -9,5 +9,5 @@ public interface IProfileManagementController
     bool TryParse(string link, out VpnProfile profile);
     VpnProfile Add(string link, string? nameOverride, OutboundEngine engine);
     VpnProfile Edit(string existingProfileId, string link, string? nameOverride, OutboundEngine engine);
-    ProfileManagementSnapshot Delete(string profileId);
+    ProfileManagementSnapshot Delete(string profileId, string? subscriptionId = null);
 }

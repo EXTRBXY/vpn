@@ -298,6 +298,11 @@ public sealed class WpfSettingsBindingTests
         main.ShowSettingsCommand.Execute(null);
         Assert.Equal("Keep draft", settings.Tun.InterfaceName);
 
+        main.ApplyStartupAsync(StartupOptions.Parse(["--start", "--profile", "gone"])).GetAwaiter().GetResult();
+        Assert.Equal(0, connection.Starts);
+        Assert.Contains("не найден", main.ErrorMessage);
+        main.ApplyStartupAsync(StartupOptions.Parse(["--start", "--profile"])).GetAwaiter().GetResult();
+        Assert.Equal(0, connection.Starts);
         var start = main.ConnectFromTrayAsync();
         Assert.False(main.CanEdit);
         Assert.False(main.ToggleConnectionCommand.CanExecute(null));
@@ -316,13 +321,30 @@ public sealed class WpfSettingsBindingTests
         Assert.Equal(1, connection.Stops);
         Assert.False(connection.IsRunning);
         Assert.True(main.CanEdit);
+
+        screen.SelectionRequired = true;
+        profiles.SubscriptionManager.ReloadAfterExternalRefresh();
+        Pump(combo);
+        Assert.Null(main.SelectedProfile);
+        Assert.False(main.CanStart);
+        Assert.Contains("Выберите другой профиль", main.ErrorMessage);
+        main.ConnectFromTrayAsync().GetAwaiter().GetResult();
+        Assert.Equal(1, connection.Starts);
+        main.SelectedProfile = screen.Profile;
+        Assert.True(main.CanStart);
+        Assert.Null(main.ErrorMessage);
     }
 
     private static void CheckViewsLoad()
     {
         // Переформатированная разметка остальных окон должна загружаться из BAML.
         Assert.NotNull(new DiagnosticsView().Content);
-        var subscriptions = new SubscriptionViewModel(new EmptySubscriptions(new() { Id = "demo", Name = "Личная подписка", Url = "https://example.org/subscription", Enabled = true }));
+        var subscriptions = new SubscriptionViewModel(new EmptySubscriptions(new()
+        {
+            Id = "demo", Name = "Личная подписка", Url = "https://example.org/subscription", Enabled = true,
+            LastSyncUtc = DateTimeOffset.UtcNow.AddHours(-2),
+            UserInfo = new() { Upload = 1L << 30, Download = 9L << 30, Total = 100L << 30, ExpireUtc = DateTimeOffset.UtcNow.AddDays(28), ExpirationKnown = true }
+        }));
         subscriptions.Selected = subscriptions.Items[0];
         Window[] windows =
         [
@@ -439,9 +461,20 @@ public sealed class WpfSettingsBindingTests
     {
         public VpnProfile Profile { get; } = new() { Id = "p1", Name = "Test" };
         public List<string?> SelectedIds { get; } = [];
-        public ConnectionScreenSnapshot Load() => new(h.Settings.GetState(), [Profile], Profile);
+        public bool SelectionRequired { get; set; }
+        public ConnectionScreenSnapshot Load()
+        {
+            var state = h.Settings.GetState();
+            state.ProfileSelectionRequired = SelectionRequired;
+            return new(state, [Profile], SelectionRequired ? null : Profile);
+        }
         public void Save(AppStateModel state) => throw new NotSupportedException();
-        public void SelectProfile(AppStateModel state, string? profileId) => SelectedIds.Add(profileId);
+        public void SelectProfile(AppStateModel state, string? profileId)
+        {
+            SelectedIds.Add(profileId);
+            if (profileId is not null)
+                state.ProfileSelectionRequired = SelectionRequired = false;
+        }
         public void SelectMode(AppStateModel state, ConnectionMode mode) => h.Settings.UpdateMode(mode);
     }
 
@@ -465,7 +498,7 @@ public sealed class WpfSettingsBindingTests
         public bool TryParse(string link, out VpnProfile profile) => throw new NotSupportedException();
         public VpnProfile Add(string link, string? nameOverride, OutboundEngine engine) => throw new NotSupportedException();
         public VpnProfile Edit(string existingProfileId, string link, string? nameOverride, OutboundEngine engine) => throw new NotSupportedException();
-        public ProfileManagementSnapshot Delete(string profileId) => throw new NotSupportedException();
+        public ProfileManagementSnapshot Delete(string profileId, string? subscriptionId = null) => throw new NotSupportedException();
     }
 
     private sealed class EmptyLog : ILogPort
@@ -480,7 +513,8 @@ public sealed class WpfSettingsBindingTests
     private sealed class EmptySubscriptions(SubscriptionModel? sample = null) : ISubscriptionManagementController
     {
         public IReadOnlyList<SubscriptionModel> Load() => sample is null ? [] : [sample];
-        public SubscriptionModel Save(string? id, string name, string url, bool enabled) => throw new NotSupportedException();
+        public IReadOnlyDictionary<string, IReadOnlyList<string?>> LoadProfileSources() => new Dictionary<string, IReadOnlyList<string?>>();
+        public SubscriptionModel Save(string? id, string name, string url, bool enabled, bool useSystemProxy = false) => throw new NotSupportedException();
         public void Delete(string id) => throw new NotSupportedException();
         public Task<SubscriptionRefreshResult> RefreshAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SubscriptionRefreshResult>> RefreshAllAsync(IEnumerable<string> ids, CancellationToken cancellationToken = default) => throw new NotSupportedException();

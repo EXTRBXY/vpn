@@ -14,6 +14,12 @@ public sealed class AppStateModel
     [JsonPropertyName("activeProfileId")]
     public string? ActiveProfileId { get; set; }
 
+    [JsonPropertyName("disconnectedProfileId")]
+    public string? DisconnectedProfileId { get; set; }
+
+    [JsonPropertyName("profileSelectionRequired")]
+    public bool ProfileSelectionRequired { get; set; }
+
     [JsonPropertyName("mode")]
     [JsonConverter(typeof(ConnectionModeJsonConverter))]
     public ConnectionMode Mode { get; set; } = ConnectionPolicy.DefaultMode;

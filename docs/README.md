@@ -5,6 +5,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Слои и проекты, composition root, служба и установка, сценарии: подключение, подписки, обновления, настройки, потоки, журнал |
 | [SINGBOX-CONFIG.md](SINGBOX-CONFIG.md) | Как строится конфигурация sing-box для каждого режима: inbounds, outbounds, порядок правил, DNS, rule-set |
 | [STORAGE.md](STORAGE.md) | Каталог данных, формат DPAPI-файлов, схемы `profiles.json` / `subscriptions.json` / `state.json` |
+| [SUBSCRIPTION-RELIABILITY.md](SUBSCRIPTION-RELIABILITY.md) | Аудит подписок 0.8.5, сценарии потери профилей и критерии приёмки исправлений |
 | [SECURITY.md](SECURITY.md) | Защита секретов, валидация входных данных, привилегии, известные риски |
 | [TESTING.md](TESTING.md) | Состав тестов, запуск, smoke-test, что не покрыто, что добавить перед рефакторингом |
 | [adr/0001-privileged-service.md](adr/0001-privileged-service.md) | Решение: служба Windows вместо повышения клиента; протокол, установка, переход со старых версий |

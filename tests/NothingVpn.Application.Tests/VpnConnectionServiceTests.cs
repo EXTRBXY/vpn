@@ -286,6 +286,32 @@ public sealed class VpnConnectionServiceTests
     }
 
     [Fact]
+    public async Task ProfileRemovedDuringConnect_SessionKeepsNameWithoutRestoringSelection()
+    {
+        var profiles = new FakeProfileStorePort();
+        var store = new FakeStateStorePort { State = new AppStateModel { ActiveProfileId = "p1" } };
+        var state = new AppStateStore(store);
+        var diagnostics = new FakeDiagnosticsPort { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var service = CreateService(profiles, store, isAdmin: true, diagnosticsPort: diagnostics, appStateStore: state);
+        var pending = service.ConnectAsync(new ConnectRequest { ProfileId = "p1" });
+        await diagnostics.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        profiles.Delete("p1");
+        state.Update(s =>
+        {
+            s.ActiveProfileId = null;
+            s.ProfileSelectionRequired = true;
+        });
+        diagnostics.Gate.SetResult();
+        Assert.True((await pending).Started);
+        Assert.Equal("Main", service.GetStatus().ActiveProfileName);
+        Assert.Equal("p1", service.GetStatus().ActiveProfileId);
+        Assert.Null(store.State.ActiveProfileId);
+        await service.DisconnectAsync();
+        Assert.Null(store.State.DisconnectedProfileId);
+        Assert.True(store.State.ProfileSelectionRequired);
+    }
+
+    [Fact]
     public async Task ConnectAsync_KeepsSettingsSavedWhileConnecting()
     {
         var stateStore = new FakeStateStorePort { State = new AppStateModel { Mode = ConnectionMode.Proxy, LocalMixedPort = 1080 } };
@@ -623,25 +649,20 @@ public sealed class VpnConnectionServiceTests
         ];
 
         public IReadOnlyList<VpnProfile> Load() => _profiles;
-        public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile) => _profiles;
-        public IReadOnlyList<VpnProfile> Delete(string profileId)
+        public IReadOnlyDictionary<string, IReadOnlyList<string?>> LoadSources() =>
+            _profiles.ToDictionary(p => p.Id, p => (IReadOnlyList<string?>)[p.SubscriptionId]);
+        public IReadOnlyList<VpnProfile> Upsert(VpnProfile profile, bool preserveEngine = false) => _profiles;
+        public IReadOnlyList<VpnProfile> Delete(string profileId, string? subscriptionId = null)
         {
             _profiles.RemoveAll(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
             return _profiles;
         }
 
-        public ProfileSyncResult SyncForSubscription(string subscriptionId, IReadOnlyList<VpnProfile> profilesFromSubscription)
-        {
-            foreach (var profile in profilesFromSubscription)
-                Upsert(profile);
-            return new ProfileSyncResult { Profiles = _profiles };
-        }
+        public ProfileSyncResult SyncForSubscription(string subscriptionId, IReadOnlyList<VpnProfile> profilesFromSubscription,
+            Action<ProfileSyncResult>? commit = null, bool removalConfirmed = false) => throw new NotSupportedException();
 
-        public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId)
-        {
-            _profiles.RemoveAll(p => string.Equals(p.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase));
-            return _profiles;
-        }
+        public IReadOnlyList<VpnProfile> DeleteBySubscription(string subscriptionId,
+            Action<IReadOnlyList<VpnProfile>>? commit = null) => throw new NotSupportedException();
     }
 
     private sealed class FakeStateStorePort : IStateStorePort
