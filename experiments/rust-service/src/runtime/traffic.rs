@@ -271,13 +271,13 @@ mod tests {
         let capture = Capture::start(&endpoint, port).unwrap();
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
-            if let Some(rows) = capture.current() {
-                if rows.len() == 2 {
-                    assert_eq!((rows[0].sent_bytes, rows[0].received_bytes), (0, 0));
-                    assert_eq!((rows[1].sent_bytes, rows[1].received_bytes), (12, 45));
-                    assert!(rows[1].observed_at_ms > rows[0].observed_at_ms);
-                    break;
-                }
+            if let Some(rows) = capture.current()
+                && rows.len() == 2
+            {
+                assert_eq!((rows[0].sent_bytes, rows[0].received_bytes), (0, 0));
+                assert_eq!((rows[1].sent_bytes, rows[1].received_bytes), (12, 45));
+                assert!(rows[1].observed_at_ms > rows[0].observed_at_ms);
+                break;
             }
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(20));

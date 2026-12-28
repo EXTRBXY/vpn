@@ -502,13 +502,11 @@ impl<B: Backend> Runtime<B> {
         active.capture.take();
         active.next_capture = now + Duration::from_secs(3);
         // Ошибка измерения не должна отменять подключение. Никаких внешних запросов.
-        if let Some(child) = active.sing_box.as_mut() {
-            if let Ok(Some(port)) = child.traffic_port(active.mixed) {
-                if child.owns_listener(port).unwrap_or(false) {
-                    active.capture =
-                        traffic::Capture::start(active.telemetry.as_ref().unwrap(), port);
-                }
-            }
+        if let Some(child) = active.sing_box.as_mut()
+            && let Ok(Some(port)) = child.traffic_port(active.mixed)
+            && child.owns_listener(port).unwrap_or(false)
+        {
+            active.capture = traffic::Capture::start(active.telemetry.as_ref().unwrap(), port);
         }
     }
 }
