@@ -4,6 +4,7 @@
 
 ```text
 src/          исходный код приложения
+experiments/  Rust и Slint, общий Cargo workspace
 tests/        автоматические тесты
 build/        единая локальная и CI-сборка, Inno Setup
 artifacts/    результаты сборки (не добавляются в Git)
@@ -11,7 +12,7 @@ artifacts/    результаты сборки (не добавляются в 
 
 Проекты также сгруппированы в одноимённые папки внутри `NothingVpn.sln`.
 
-Границы слоёв описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Единственный клиент — WPF
+Границы слоёв описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Штатный клиент — WPF
 (`NothingVpn.Desktop.Wpf`); WinForms-клиент удалён на шаге 9 рефакторинга (история перехода —
 [docs/WPF-MIGRATION.md](docs/WPF-MIGRATION.md)).
 Полный указатель технической документации — [docs/README.md](docs/README.md).
@@ -21,6 +22,7 @@ artifacts/    результаты сборки (не добавляются в 
 Для этой ветки нужны Windows x64 и .NET SDK 10.0.x. Для выпуска используйте актуальный обслуживаемый
 SDK, поскольку клиент и служба поставляются вместе со средой выполнения.
 Эксперимент [Rust + Slint](experiments/rust-ui/README.md) собирается отдельно и не входит в установщик.
+[Инструкция для продолжения переноса на другом ПК](docs/RUST-MIGRATION.md) включает проверки совместимости.
 
 ### Быстрая ручная проверка
 

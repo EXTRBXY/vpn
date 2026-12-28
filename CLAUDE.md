@@ -14,6 +14,9 @@ Nothing VPN — Windows-клиент VLESS на .NET 10: WPF-оболочка н
 протокола, исправления, рефакторинга. Полный список инвариантов с обоснованием и известные риски —
 [docs/REFACTORING.md](docs/REFACTORING.md), раздел 1; прочитайте его перед любой существенной задачей.
 
+Переход на Rust и Slint ведётся в `experiments/`. [Текущее состояние и следующий шаг](docs/RUST-MIGRATION.md)
+включают команды для нового ПК и границы между экспериментом и штатной сборкой.
+
 ## Команды
 
 ```powershell
@@ -133,7 +136,7 @@ Directory.Build.props          единственный источник вер�
 - sing-box запускается только через `IVpnEngine` — это и контракт канала службы. Запрос к ядру типизированный:
   никакого готового JSON sing-box и путей, куда ядро пишет. Новое поле, нужное ядру, — в `EngineConnectRequest`
   (с `[JsonPropertyName]`) и `EngineRequestMapper`; несовместимое изменение — с ростом `EngineContract.Version`
-  (сейчас 3) и записью в ADR-0001. Поля конверта канала `contractVersion`/`type`/`id`/`error` не меняются никогда.
+  (сейчас 5) и записью в ADR-0001. Поля конверта канала `contractVersion`/`type`/`id`/`error` не меняются никогда.
 - Клиент канала проверяет сервер (`LocalSystemPipeServerVerifier`) до отправки первого байта — не ослабляйте и не
   обходите проверку; в тестах её подменяет внутренний `IPipeServerVerifier`.
   WinINET и state.json остаются в `VpnConnectionService`, а не в ядре.
