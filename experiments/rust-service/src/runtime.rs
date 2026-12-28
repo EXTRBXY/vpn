@@ -52,6 +52,7 @@ pub enum Program {
 /// Только статические сообщения/типизированные события. Не содержат профиля и stdout/stderr.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
+    SessionStarting,
     Checking(Program),
     Starting(Program),
     Connected,
@@ -119,6 +120,7 @@ pub struct Runtime<B: Backend> {
     active: Option<Active<B::Child>>,
     events: VecDeque<Event>,
     logs: VecDeque<LogLine>,
+    shutdown: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl<B: Backend> Runtime<B> {
@@ -132,9 +134,25 @@ impl<B: Backend> Runtime<B> {
             active: None,
             events: VecDeque::new(),
             logs: VecDeque::new(),
+            shutdown: None,
         })
     }
 
+    pub fn set_shutdown_flag(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.shutdown = Some(flag);
+    }
+    fn stopping(&self) -> bool {
+        self.shutdown
+            .as_ref()
+            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
+    }
+    fn ensure_not_stopping(&self) -> Result<(), RuntimeError> {
+        if self.stopping() {
+            Err(RuntimeError::Start)
+        } else {
+            Ok(())
+        }
+    }
     pub fn drain_events(&mut self) -> impl Iterator<Item = Event> + '_ {
         self.events.drain(..)
     }
@@ -178,6 +196,7 @@ impl<B: Backend> Runtime<B> {
     }
 
     pub fn connect(&mut self, mut request: ConnectRequest) -> Result<EngineStatus, RuntimeError> {
+        self.ensure_not_stopping()?;
         let engine = request.validate().ok_or(RuntimeError::InvalidRequest)?;
         let mode = request.mode;
         let mixed_port = request.local_mixed_port;
@@ -226,6 +245,7 @@ impl<B: Backend> Runtime<B> {
         // Проверяем новый запрос/план до остановки текущего. При отказе остановки сохраняем старый.
         self.disconnect()?;
         self.logs.clear();
+        self.ensure_not_stopping()?;
         let files = SessionFiles::create(session)?;
         self.active = Some(Active {
             status: EngineStatus {
@@ -241,6 +261,7 @@ impl<B: Backend> Runtime<B> {
             requires_xray,
             ready: false,
         });
+        self.emit(Event::SessionStarting);
         let result = (|| {
             self.active.as_mut().unwrap().files.write_plan(plan)?;
             if requires_xray {
@@ -281,6 +302,7 @@ impl<B: Backend> Runtime<B> {
     }
 
     fn check(&mut self, program: Program) -> Result<(), RuntimeError> {
+        self.ensure_not_stopping()?;
         self.emit(Event::Checking(program));
         let path = self.config_path(program);
         let process = self
@@ -290,6 +312,7 @@ impl<B: Backend> Runtime<B> {
         self.active.as_mut().unwrap().check = Some(process);
         let deadline = self.backend.now() + CHECK;
         loop {
+            self.ensure_not_stopping()?;
             let code = self
                 .active
                 .as_mut()
@@ -315,6 +338,7 @@ impl<B: Backend> Runtime<B> {
     }
 
     fn start(&mut self, program: Program) -> Result<(), RuntimeError> {
+        self.ensure_not_stopping()?;
         self.emit(Event::Starting(program));
         let path = self.config_path(program);
         let process = self
@@ -350,6 +374,7 @@ impl<B: Backend> Runtime<B> {
         let began = self.backend.now();
         let deadline = began + START;
         loop {
+            self.ensure_not_stopping()?;
             self.ensure_running(program)?;
             if program == Program::SingBox && self.active.as_ref().unwrap().requires_xray {
                 self.ensure_running(Program::Xray)?;

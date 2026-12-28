@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/NothingVpn.Application/NothingVpn.Application.csproj" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/ServiceChannel/PipeVpnEngine.cs" Link="PipeVpnEngine.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/ServiceChannel/ServicePipeSecurity.cs" Link="ServicePipeSecurity.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/ServiceChannel/ServiceProtocol.cs" Link="ServiceProtocol.cs" />
+  </ItemGroup>
+</Project>

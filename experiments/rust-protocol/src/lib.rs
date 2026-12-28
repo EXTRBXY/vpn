@@ -1,4 +1,6 @@
 //! Кадры NothingVpn.Service. Запросы состояния и управления VPN (ADR-0001).
+#[cfg(windows)]
+pub mod windows_pipe;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::time::Duration;
@@ -134,7 +136,7 @@ pub async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Opt
     if stream.read(&mut header[..1]).await? == 0 {
         return Ok(None);
     }
-    stream.read_exact(&mut header[1..]).await?;
+    timeout(BODY_TIMEOUT, stream.read_exact(&mut header[1..])).await??;
     let size = u32::from_le_bytes(header);
     if !(1..=MAX_FRAME_BYTES).contains(&size) {
         return Err(invalid_frame());
