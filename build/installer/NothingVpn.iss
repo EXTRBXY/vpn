@@ -89,7 +89,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 ; Интерфейс — от имени исходного пользователя, без прав администратора. Без skipifsilent: тихое обновление
 ; из интерфейса снова запускает его.
-Filename: "{app}\{#MyAppExeName}"; Description: "Запустить {#MyAppName}"; Flags: nowait postinstall runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить {#MyAppName}"; Flags: nowait postinstall runasoriginaluser; Check: ShouldLaunchClient
 
 [Code]
 const
@@ -230,7 +230,7 @@ begin
       Log(Format('ControlService(STOP) failed: %d', [DLLGetLastError()]));
 
     Waited := 0;
-    while QueryState(Service, Status) and (Status.dwCurrentState <> SERVICE_STOPPED) and (Waited < 30000) do
+    while QueryState(Service, Status) and (Status.dwCurrentState <> SERVICE_STOPPED) and (Waited < 60000) do
     begin
       Sleep(250);
       Waited := Waited + 250;
@@ -238,7 +238,7 @@ begin
     Result := QueryState(Service, Status) and (Status.dwCurrentState = SERVICE_STOPPED);
     if not Result then
     begin
-      Log('Service did not stop in 30 s');
+      Log('Service did not stop in 60 s');
       Exit;
     end;
 
@@ -338,6 +338,20 @@ begin
     то же при остановке с кодом ошибки (например, имя канала занято чужим процессом). }
   Sc('failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/10000/restart/60000');
   Sc('failureflag ' + ServiceName + ' 1');
+end;
+
+{ Тест установки/отката без запуска UI; штатное тихое обновление по-прежнему запускает клиент. }
+function ShouldLaunchClient(): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/NORUNCLIENT') = 0 then
+    begin
+      Result := False;
+      Exit;
+    end;
 end;
 
 { ---------- Установка ---------- }

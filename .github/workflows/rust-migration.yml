@@ -11,6 +11,8 @@ on:
       - 'src/NothingVpn.Infrastructure/**'
       - 'tests/NothingVpn.Application.Tests/Golden/**'
       - 'Directory.Build.props'
+      - 'build/**'
+      - '.github/workflows/release.yml'
       - '.github/workflows/rust-migration.yml'
 
 permissions:
@@ -53,16 +55,50 @@ jobs:
           NOTHINGVPN_CI_HOSTED: ${{ runner.environment }}
         run: ./experiments/rust-service/host-smoke.ps1
 
-  preview-check:
+  rust-installer:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
       - name: Setup Rust
         shell: pwsh
         run: |
           rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal
           rustup override set 1.101.0-x86_64-pc-windows-msvc
-      - name: Compile Slint client
-        run: cargo check --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-preview
+      - name: Verified runtime assets
+        run: ./build/GetRuntimeAssets.ps1 -Destination artifacts/runtime
+      - name: Setup Inno Setup
+        run: choco install innosetup --version=6.7.1 -y --no-progress
+      - name: Default .NET build and installer
+        shell: pwsh
+        run: |
+          ./build/Build.ps1 -Target Publish -RuntimeAssetsDirectory artifacts/runtime
+          ./build/Build.ps1 -Target Installer -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: Rust candidate build, tests and installer
+        shell: pwsh
+        run: |
+          ./build/Build.ps1 -Target All -Implementation Rust -RuntimeAssetsDirectory artifacts/runtime -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: Isolated upgrade and rollback
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        env:
+          NOTHINGVPN_CI_HOSTED: ${{ runner.environment }}
+        run: ./build/TestInstallerMigration.ps1
+      - name: Installer smoke logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installer-smoke-logs
+          path: artifacts/installer-smoke-logs/
+          if-no-files-found: ignore
+      - name: Rust candidate (no release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: NothingVpnSetup-Rust-candidate
+          path: artifacts/rust-preview/installer/NothingVpnSetup.exe*
+          if-no-files-found: error

@@ -38,14 +38,7 @@ const ARGS: [&str; 5] = [
 ];
 
 pub fn version() -> &'static str {
-    include_str!("../../../Directory.Build.props")
-        .split_once("<Version>")
-        .unwrap()
-        .1
-        .split_once("</Version>")
-        .unwrap()
-        .0
-        .trim()
+    env!("NOTHINGVPN_PRODUCT_VERSION")
 }
 fn triple(input: &str) -> Option<[u32; 3]> {
     let s = input

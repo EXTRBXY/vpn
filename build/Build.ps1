@@ -8,7 +8,9 @@ param(
     [string]$Version,
     [string]$RepositoryUrl = 'https://github.com/',
     [string]$RuntimeAssetsDirectory,
-    [string]$InnoCompilerPath
+    [string]$InnoCompilerPath,
+    [ValidateSet('DotNet', 'Rust')]
+    [string]$Implementation = 'DotNet'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +19,17 @@ $script:Solution = Join-Path $script:RepoRoot 'NothingVpn.sln'
 $script:DesktopProject = Join-Path $script:RepoRoot 'src\NothingVpn.Desktop.Wpf\NothingVpn.Desktop.Wpf.csproj'
 $script:ServiceProject = Join-Path $script:RepoRoot 'src\NothingVpn.Service\NothingVpn.Service.csproj'
 $script:Artifacts = Join-Path $script:RepoRoot 'artifacts'
+if ($Implementation -eq 'Rust') {
+    if ($Runtime -ne 'win-x64' -or -not [Environment]::Is64BitOperatingSystem -or $env:OS -ne 'Windows_NT') {
+        throw 'Rust candidate packaging requires Windows x64.'
+    }
+    # Keep the candidate separate from the existing .NET release path.
+    $script:Artifacts = Join-Path $script:Artifacts 'rust-preview'
+}
+$script:RustManifest = Join-Path $script:RepoRoot 'experiments\Cargo.toml'
+$script:RustTargetDirectory = Join-Path $script:RepoRoot 'experiments\target'
+$script:RustTriple = 'x86_64-pc-windows-msvc'
+$script:RustBinaryDirectory = Join-Path $script:RustTargetDirectory "$script:RustTriple\$($Configuration.ToLowerInvariant())"
 $script:PublishDirectory = Join-Path $script:Artifacts "publish\$Runtime"
 $script:TestResultsDirectory = Join-Path $script:Artifacts 'test-results'
 $script:InstallerOutputDirectory = Join-Path $script:Artifacts 'installer'
@@ -30,10 +43,30 @@ function Invoke-DotNet {
     }
 }
 
+function Invoke-Rust {
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    $previousVersion = [Environment]::GetEnvironmentVariable('NOTHINGVPN_BUILD_VERSION', 'Process')
+    try {
+        $env:NOTHINGVPN_BUILD_VERSION = Get-ProductVersion
+        $common = @('--manifest-path', $script:RustManifest, '--locked', '--target', $script:RustTriple)
+        if ($Arguments[0] -ne 'fetch') {
+            $common += @('--target-dir', $script:RustTargetDirectory)
+            if ($Configuration -eq 'Release') { $common += '--release' }
+        }
+        $verb = $Arguments[0]
+        $extra = @($Arguments | Select-Object -Skip 1)
+        & cargo $verb @common @extra
+        if ($LASTEXITCODE -ne 0) { throw "cargo $($Arguments -join ' ') failed with exit code $LASTEXITCODE." }
+    } finally {
+        [Environment]::SetEnvironmentVariable('NOTHINGVPN_BUILD_VERSION', $previousVersion, 'Process')
+    }
+}
+
 function Invoke-Clean {
     if (Test-Path -LiteralPath $script:Artifacts) {
         $resolvedArtifacts = (Resolve-Path -LiteralPath $script:Artifacts).Path
-        $expectedArtifacts = [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot 'artifacts'))
+        $relative = if ($Implementation -eq 'Rust') { 'artifacts\rust-preview' } else { 'artifacts' }
+        $expectedArtifacts = [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $relative))
         if ($resolvedArtifacts -ne $expectedArtifacts) {
             throw "Refusing to clean unexpected path: $resolvedArtifacts"
         }
@@ -43,14 +76,26 @@ function Invoke-Clean {
 }
 
 function Invoke-Restore {
+    if ($Implementation -eq 'Rust') {
+        Invoke-Rust -Arguments @('fetch')
+        return
+    }
     Invoke-DotNet -Arguments @('restore', $script:Solution)
 }
 
 function Invoke-Build {
+    if ($Implementation -eq 'Rust') {
+        Invoke-Rust -Arguments @('build', '--workspace')
+        return
+    }
     Invoke-DotNet -Arguments @('build', $script:Solution, '-c', $Configuration, '--no-restore')
 }
 
 function Invoke-Tests {
+    if ($Implementation -eq 'Rust') {
+        Invoke-Rust -Arguments @('test', '--workspace')
+        return
+    }
     New-Item -ItemType Directory -Path $script:TestResultsDirectory -Force | Out-Null
     Invoke-DotNet -Arguments @(
         'test', $script:Solution,
@@ -60,16 +105,20 @@ function Invoke-Tests {
         '--results-directory', $script:TestResultsDirectory)
 }
 
-function Invoke-WpfSmokeTest {
-    $application = Join-Path $script:RepoRoot "src\NothingVpn.Desktop.Wpf\bin\$Configuration\net10.0-windows\$Runtime\NothingVpn.Desktop.Wpf.exe"
+function Invoke-ClientSmokeTest {
+    if ($Implementation -eq 'Rust') {
+        $application = Join-Path $script:RustBinaryDirectory 'nothing-vpn-preview.exe'
+    } else {
+        $application = Join-Path $script:RepoRoot "src\NothingVpn.Desktop.Wpf\bin\$Configuration\net10.0-windows\$Runtime\NothingVpn.Desktop.Wpf.exe"
+    }
     if (-not (Test-Path -LiteralPath $application)) {
-        throw "WPF smoke-test executable not found: $application"
+        throw "Client smoke-test executable not found: $application"
     }
     $process = Start-Process -FilePath $application -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
     if ($process.ExitCode -ne 0) {
-        throw "WPF smoke test failed with exit code $($process.ExitCode)."
+        throw "Client smoke test failed with exit code $($process.ExitCode)."
     }
-    Write-Host 'WPF smoke test: passed'
+    Write-Host "$Implementation client smoke test: passed"
 }
 
 function Get-ProductVersion {
@@ -128,16 +177,27 @@ function Invoke-Publish {
         Remove-Item -LiteralPath $resolvedPublish -Recurse -Force
     }
     New-Item -ItemType Directory -Path $script:PublishDirectory -Force | Out-Null
-    $versionArguments = Get-VersionArguments
-    # The client and the Windows service are published into one folder; the installer ships both (step 7b).
-    foreach ($project in @($script:DesktopProject, $script:ServiceProject)) {
-        $arguments = @(
-            'publish', $project,
-            '-c', $Configuration,
-            '-r', $Runtime,
-            '--no-restore',
-            '--output', $script:PublishDirectory) + $versionArguments
-        Invoke-DotNet -Arguments $arguments
+    if ($Implementation -eq 'Rust') {
+        Invoke-Rust -Arguments @('build', '-p', 'nothing-vpn-preview', '-p', 'nothing-vpn-service', '--bins')
+        $binaries = @{
+            'nothing-vpn-preview.exe' = 'NothingVpn.Desktop.Wpf.exe'
+            'nothing-vpn-service.exe' = 'NothingVpn.Service.exe'
+        }
+        foreach ($name in $binaries.Keys) {
+            Copy-Item -LiteralPath (Join-Path $script:RustBinaryDirectory $name) -Destination (Join-Path $script:PublishDirectory $binaries[$name])
+        }
+    } else {
+        $versionArguments = Get-VersionArguments
+        # The client and the Windows service are published into one folder; the installer ships both (step 7b).
+        foreach ($project in @($script:DesktopProject, $script:ServiceProject)) {
+            $arguments = @(
+                'publish', $project,
+                '-c', $Configuration,
+                '-r', $Runtime,
+                '--no-restore',
+                '--output', $script:PublishDirectory) + $versionArguments
+            Invoke-DotNet -Arguments $arguments
+        }
     }
     Copy-RuntimeAssets
 
@@ -147,7 +207,17 @@ function Invoke-Publish {
             throw "Publish output not found: $output"
         }
     }
+    if ($Implementation -eq 'Rust') { Assert-RustPublishMetadata }
     Write-Host "Publish output: $script:PublishDirectory (version $(Get-ProductVersion))"
+}
+
+function Assert-RustPublishMetadata {
+    foreach ($name in @('NothingVpn.Desktop.Wpf.exe', 'NothingVpn.Service.exe')) {
+        $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $script:PublishDirectory $name))
+        if ($info.ProductVersion -cne (Get-ProductVersion) -or $info.OriginalFilename -cne $name -or $info.ProductName -cne 'Nothing VPN') {
+            throw "Incorrect Rust PE metadata: $name, ProductVersion=$($info.ProductVersion), OriginalFilename=$($info.OriginalFilename)"
+        }
+    }
 }
 
 function Resolve-InnoCompiler {
@@ -174,7 +244,12 @@ function Invoke-Installer {
             throw "Publish the application before creating the installer: $output"
         }
     }
-    foreach ($name in @('sing-box.exe', 'xray.exe', 'xray-LICENSE.txt')) {
+    $requiredAssets = @('sing-box.exe', 'xray.exe', 'xray-LICENSE.txt')
+    if ($Implementation -eq 'Rust') {
+        Assert-RustPublishMetadata
+        $requiredAssets += 'wintun.dll'
+    }
+    foreach ($name in $requiredAssets) {
         $asset = Join-Path $script:PublishDirectory $name
         if (-not (Test-Path -LiteralPath $asset)) {
             throw "Required runtime asset not found: $asset"
@@ -213,8 +288,8 @@ switch ($Target) {
     'Clean' { Invoke-Clean }
     'Restore' { Invoke-Restore }
     'Build' { Invoke-Restore; Invoke-Build }
-    'Test' { Invoke-Restore; Invoke-Build; Invoke-Tests; Invoke-WpfSmokeTest }
+    'Test' { Invoke-Restore; Invoke-Build; Invoke-Tests; Invoke-ClientSmokeTest }
     'Publish' { Invoke-Restore; Invoke-Publish }
     'Installer' { Invoke-Installer }
-    'All' { Invoke-Clean; Invoke-Restore; Invoke-Build; Invoke-Tests; Invoke-WpfSmokeTest; Invoke-Publish; Invoke-Installer }
+    'All' { Invoke-Clean; Invoke-Restore; Invoke-Build; Invoke-Tests; Invoke-ClientSmokeTest; Invoke-Publish; Invoke-Installer }
 }
