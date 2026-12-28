@@ -6,8 +6,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("Не указан тестовый каталог")?;
     assert!(name.len() == 32 && name.bytes().all(|c| c.is_ascii_hexdigit()));
-    let root = std::env::temp_dir().join("NothingVpn.Tests").join(name);
-    assert!(std::env::var_os("LOCALAPPDATA").as_deref() == Some(root.as_os_str()));
+    let expected = std::env::temp_dir().join("NothingVpn.Tests").join(name);
+    let root = std::path::PathBuf::from(
+        std::env::var_os("LOCALAPPDATA").ok_or("Нет тестового LOCALAPPDATA")?,
+    );
+    // .NET и Rust могут получить короткое/длинное имя одной папки от Windows.
+    // Проверяем существующий физический каталог до чтения или записи DPAPI.
+    assert_eq!(
+        std::fs::canonicalize(&root)?,
+        std::fs::canonicalize(&expected)?,
+        "LOCALAPPDATA должен указывать на созданный тестом каталог"
+    );
     let data = Snapshot::current_user()?;
     assert_eq!(data.settings.source, Source::Primary);
     assert_eq!(data.profiles.source, Source::Primary);

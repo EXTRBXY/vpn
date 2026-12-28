@@ -17,6 +17,7 @@ fn forwards_utf8_and_empty_invocation_and_releases_guard() {
         vec![],
         vec!["--profile".into(), "".into()],
         vec!["Тест 🌊".into(), "--start".into()],
+        vec!["я🌊".repeat(12_000), "".into()],
     ] {
         assert!(acquire(&app, &args, |_| panic!()).unwrap().is_none());
         assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), args);

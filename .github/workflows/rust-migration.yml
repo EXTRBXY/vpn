@@ -80,6 +80,7 @@ jobs:
           ./build/Build.ps1 -Target Publish -RuntimeAssetsDirectory artifacts/runtime
           ./build/Build.ps1 -Target Installer -RepositoryUrl "https://github.com/${{ github.repository }}"
       - name: Rust candidate build, tests and installer
+        id: candidate
         shell: pwsh
         run: |
           ./build/Build.ps1 -Target All -Implementation Rust -RuntimeAssetsDirectory artifacts/runtime -RepositoryUrl "https://github.com/${{ github.repository }}"
@@ -89,7 +90,7 @@ jobs:
           CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
         run: dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustStorageInterop=true -p:RustWindowInterop=true --filter "FullyQualifiedName~RustStorage_Exchanges|FullyQualifiedName~RustWindow_"
       - name: Isolated upgrade and rollback
-        if: runner.environment == 'github-hosted'
+        if: always() && runner.environment == 'github-hosted' && steps.candidate.outcome == 'success'
         shell: pwsh
         env:
           NOTHINGVPN_CI_HOSTED: ${{ runner.environment }}
