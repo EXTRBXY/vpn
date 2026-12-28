@@ -232,8 +232,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 // Прогоняем реальный компонент ввода при минимальном размере окна, с маской и без.
 fn verify_field_layout() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use std::{cell::RefCell, rc::Rc};
+
     let check = FieldCheck::new()?;
-    let value = format!("https://example.invalid/{}", "a".repeat(1024));
+    let value = format!("https://example.invalid/{}?suffix=end", "a".repeat(1024));
+    let clipboard = Rc::new(RefCell::new(String::new()));
+    let fake = clipboard.clone();
+    let weak = check.as_weak();
+    check.global::<Library>().on_dispatch(move |action, _| {
+        let check = weak.upgrade().unwrap();
+        let lib = check.global::<Library>();
+        if let Err(error) = library::clipboard_action(
+            &lib,
+            action.as_str(),
+            || Ok(fake.borrow().clone()),
+            |text| {
+                *fake.borrow_mut() = text;
+                Ok(())
+            },
+        ) {
+            lib.set_notice(error.to_string().into());
+        }
+    });
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        check
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        check
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
     check.set_value(value.as_str().into());
     for width in [360., 410., 960.] {
         check
@@ -247,9 +278,25 @@ fn verify_field_layout() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(frame.width() > 0 && frame.height() > 0);
                 assert!(check.get_layout_valid(), "Long input overflowed its field");
                 assert_eq!(check.get_value().as_str(), value);
+                // Old clipboard contents must never replace a link when Copy is clicked.
+                *clipboard.borrow_mut() = "unrelated clipboard contents".into();
+                click(check.get_copy_x(), check.get_copy_y());
+                assert_eq!(*clipboard.borrow(), value);
+                assert_eq!(check.get_value().as_str(), value);
             }
         }
     }
+    let replacement = format!("https://example.invalid/{}?tail=complete", "b".repeat(2048));
+    *clipboard.borrow_mut() = replacement.clone();
+    click(check.get_paste_x(), check.get_paste_y());
+    assert_eq!(check.get_value().as_str(), replacement);
+    *clipboard.borrow_mut() = "   ".into();
+    click(check.get_paste_x(), check.get_paste_y());
+    assert_eq!(check.get_value().as_str(), replacement);
+    click(check.get_copy_x(), check.get_copy_y());
+    assert_eq!(*clipboard.borrow(), replacement);
+    assert_eq!(check.get_value().as_str(), replacement);
+
     Ok(())
 }
 

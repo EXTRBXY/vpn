@@ -1,7 +1,7 @@
-import { Field } from "library.slint";
+import { Field, Library } from "library.slint";
 import { Colors } from "controls.slint";
 
-// Только синтетическая проверка размеров через штатный --smoke-test, без хранилища и VPN.
+// Синтетическая проверка размеров и действий через --smoke-test, без реального буфера, хранилища и VPN.
 export component FieldCheck inherits Window {
     title: "Input bounds test";
     preferred-width: 360px;
@@ -10,12 +10,16 @@ export component FieldCheck inherits Window {
     background: Colors.canvas;
     default-font-family: "IBM Plex Sans";
     in-out property <bool> dark <=> Colors.dark;
-    in-out property <string> value <=> field.value;
+    in-out property <string> value <=> Library.link;
     in-out property <bool> show <=> field.show;
     out property <bool> layout-valid: field.width <= root.width - 40px && field.content-bounded;
+    out property <length> copy-x: field.x + field.width - 22px;
+    out property <length> copy-y: field.y + 48px;
+    out property <length> paste-x: field.x + field.width - 44px;
+    out property <length> paste-y: field.y + 12px;
     VerticalLayout {
         padding-left: 20px; padding-right: 20px;
         padding-top: 20px; padding-bottom: 20px;
-        field := Field { title: "Адрес подписки"; hint: "https://…"; secret: true; }
+        field := Field { title: "Адрес подписки"; hint: "https://…"; secret: true; value<=>Library.link; }
     }
 }

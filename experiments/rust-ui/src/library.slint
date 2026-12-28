@@ -66,10 +66,26 @@ export component Field inherits VerticalLayout {
         && viewport.x + viewport.width <= body.width - (root.secret ? 84px : 0px);
     min-width: 0px;
     spacing:4px;
-    height:64px;
-    Text {
-        text: root.title; height:20px; color:Colors.secondary; font-size:12px;
-        overflow: elide;
+    height:root.secret?68px:64px;
+    HorizontalLayout {
+        height:root.secret?24px:20px;
+        spacing:4px;
+        Text {
+            text:root.title;color:Colors.secondary;font-size:12px;
+            vertical-alignment:center;overflow:elide;horizontal-stretch:1;
+        }
+        // Вставка явно подписана и вынесена из поля: она заменяет черновик.
+        if root.secret: Action {
+            width:88px;height:24px;
+            label:"Вставить из буфера";enabled:!Library.busy;
+            background:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+            HorizontalLayout {
+                padding-left:4px;padding-right:4px;spacing:4px;
+                Icon { text:"\u{E77F}";width:16px;font-size:14px;ink:Colors.blue; }
+                Text { text:"Вставить";color:Colors.blue;font-size:12px;vertical-alignment:center; }
+            }
+            clicked => { Library.dispatch("paste", -1); }
+        }
     }
     body := Rectangle {
         min-width: 0px; clip: true;
@@ -97,8 +113,9 @@ export component Field inherits VerticalLayout {
         if root.secret: NavButton {
             x: parent.width - 40px; y: (parent.height - self.height) / 2;
             width:36px;height:32px;
-            label: "Вставить из буфера"; glyph: "\u{E77F}"; enabled: !Library.busy;
-            clicked => { Library.dispatch("paste", -1); }
+            label: "Копировать ссылку"; glyph: "\u{E8C8}";
+            enabled: !Library.busy && root.value != "";
+            clicked => { Library.dispatch("copy", -1); }
         }
     }
 }
@@ -305,10 +322,6 @@ export component LibraryPanel inherits VerticalLayout {
                 clicked => { Library.confirm = true; Library.notice = ""; }
             }
             if root.width>=720px: Rectangle { horizontal-stretch:1; }
-            if !root.sub && root.existing: Pill {
-                preferred-width:root.width>=720px?136px:0px;horizontal-stretch:root.width>=720px?0:1;
-                text: "Копировать"; enabled: !Library.busy; clicked => { Library.dispatch("copy",Library.index); }
-            }
             Pill {
                 preferred-width:root.width>=720px?168px:0px;horizontal-stretch:root.width>=720px?0:1;
                 text:"Сохранить";primary:true;prominent:true; enabled: !Library.busy && Library.link != "";

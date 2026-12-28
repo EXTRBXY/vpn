@@ -353,6 +353,38 @@ fn subscription_details(row: &Subscription) -> String {
     fields.join("  ·  ")
 }
 
+// Copy the entire draft, not the displayed (possibly scrolled/masked) text or a saved profile.
+pub(crate) fn clipboard_action(
+    lib: &Library<'_>,
+    action: &str,
+    read: impl FnOnce() -> Result<String>,
+    write: impl FnOnce(String) -> Result<()>,
+) -> Result<()> {
+    match action {
+        "copy" => {
+            let value = lib.get_link();
+            if value.is_empty() {
+                return Err(Error::Invalid("Нет ссылки для копирования."));
+            }
+            write(value.to_string())?;
+            lib.set_notice("Ссылка скопирована. Она содержит ключи доступа.".into());
+        }
+        "paste" => {
+            let value = read()?;
+            if value.len() > 4 * 1024 * 1024 {
+                return Err(Error::Invalid("Слишком большой объём текста."));
+            }
+            if value.trim().is_empty() {
+                return Err(Error::Invalid("В буфере обмена нет ссылки."));
+            }
+            lib.set_link(value.trim().into());
+            lib.set_notice("".into());
+        }
+        _ => return Err(Error::Superseded),
+    }
+    Ok(())
+}
+
 fn prepare(ui: &Preview, session: &mut Session, action: &str, index: i32) -> Result<Option<Job>> {
     let lib = ui.global::<Library>();
     let catalog = &session.catalog;
@@ -405,23 +437,21 @@ fn prepare(ui: &Preview, session: &mut Session, action: &str, index: i32) -> Res
             ui.set_page(8);
             return Ok(None);
         }
-        "paste" => {
-            let value = arboard::Clipboard::new()
-                .and_then(|mut c| c.get_text())
-                .map_err(|_| CLIPBOARD)?;
-            if value.len() > 4 * 1024 * 1024 {
-                return Err(Error::Invalid("Слишком большой объём текста."));
-            }
-            lib.set_link(value.trim().into());
-            lib.set_notice("".into());
-            return Ok(None);
-        }
-        "copy" => {
-            let text = profile()?.to_vless()?;
-            arboard::Clipboard::new()
-                .and_then(|mut c| c.set_text(text))
-                .map_err(|_| CLIPBOARD)?;
-            lib.set_notice("Сохранённая ссылка скопирована. Она содержит ключи доступа.".into());
+        "paste" | "copy" => {
+            clipboard_action(
+                &lib,
+                action,
+                || {
+                    arboard::Clipboard::new()
+                        .and_then(|mut c| c.get_text())
+                        .map_err(|_| CLIPBOARD)
+                },
+                |text| {
+                    arboard::Clipboard::new()
+                        .and_then(|mut c| c.set_text(text))
+                        .map_err(|_| CLIPBOARD)
+                },
+            )?;
             return Ok(None);
         }
         "mode" => Job::Mode(match index {
