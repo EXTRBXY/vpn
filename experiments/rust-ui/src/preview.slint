@@ -1,0 +1,289 @@
+import { Colors, Brand, NavButton, Panel, Item, Divider } from "controls.slint";
+import { Lake } from "lake.slint";
+import { LibraryPanel, Library, Pill } from "library.slint";
+import { Options, SettingsPanel, JournalPanel, Updates } from "panels.slint";
+import { ListView } from "std-widgets.slint";
+
+export component Preview inherits Window {
+    title: Library.live || Library.active ? "Nothing VPN" : "Nothing VPN  ·  Демо";
+    preferred-width: 360px;
+    preferred-height: 514px;
+    min-width: 360px;
+    min-height: 514px;
+    background: Colors.canvas;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+
+    in-out property <bool> connected;
+    in-out property <bool> working;
+    in-out property <bool> quitting;
+    in-out property <bool> uncertain;
+    in-out property <bool> proxy-missing;
+    in-out property <bool> tray-ready;
+    in-out property <bool> to-tray;
+    in-out property <string> connection-note;
+    in-out property <string> profile-id;
+    in-out property <string> session-name;
+    in-out property <int> session-mode;
+    callback power();
+    callback shutdown();
+    callback update-tray();
+    out property <bool> can-toggle: !working && !quitting && !loading && (connected || (!Library.busy && !empty && selected >= 0));
+    private property <bool> locked: connected || working || quitting;
+    in-out property <bool> checking;
+    in-out property <string> service-message: "Проверка покажет состояние установленного VPN.";
+    callback check-service();
+    in-out property <bool> empty;
+    in-out property <bool> dark <=> Colors.dark;
+    in-out property <int> page: 0;
+    in-out property <int> selected: 0;
+    in-out property <int> mode: 0;
+    in-out property <bool> local-data;
+    in-out property <bool> loading;
+    in-out property <[string]> saved-profiles;
+    in-out property <string> storage-message;
+    in-out property <string> saved-dns;
+    in-out property <int> saved-rules;
+    callback read-storage();
+    private property <[string]> profiles: local-data ? saved-profiles : ["Хельсинки", "Франкфурт", "Амстердам"];
+    private property <[string]> modes: ["Прокси", "TUN · Весь трафик", "TUN · Приложения"];
+    private property <[string]> pages: ["Главная", "Профили", "Настройки", "Диагностика", "Режим"];
+    private property <[string]> icons: ["\u{E80F}", "\u{E968}", "\u{E713}", "\u{E9D9}"];
+    private property <string> current: empty ? "Нет профилей" : selected < 0 ? "Выбрать" : profiles[selected];
+    private property <bool> compact: self.height < 540px;
+    private property <bool> library-page: page >= 5 || (page == 1 && Library.active);
+    Timer {
+        interval: 5s;
+        running: Library.active && !root.quitting;
+        triggered => { if (!Library.busy && !root.working && root.page < 7) { Library.dispatch("due", -1); } }
+    }
+
+    Timer {
+        running: Library.live && Library.active && !root.quitting;
+        interval: 1800s;
+        triggered => { Updates.command("due"); Options.command("due",0); }
+    }
+    public function toggle() {
+        if (!can-toggle) { return; }
+        if (Library.active) { power(); }
+        else if (!Library.live) { connected = !connected; }
+    }
+
+    public function reset-demo() {
+        local-data = false;
+        saved-profiles = [];
+        saved-dns = "";
+        saved-rules = 0;
+        storage-message = "";
+        selected = 0;
+        empty = false;
+        mode = 0;
+        connected = false;
+    }
+
+    public function choose(index: int) {
+        if (locked) { return; }
+        if (page == 1 && !empty && index >= 0 && index < profiles.length) {
+            selected = index;
+            page = 0;
+        } else if (page == 4 && index >= 0 && index < modes.length) {
+            if (Library.active) { Library.dispatch("mode", index); return; }
+            mode = index;
+            page = 0;
+        }
+    }
+
+    VerticalLayout {
+        x: 0; y: 0;
+        width: root.width; height: root.height;
+        padding-left: 20px; padding-right: 20px;
+        padding-top: 16px; padding-bottom: 15px;
+        spacing: 10px;
+        HorizontalLayout {
+            height: 40px;
+            padding-left: 4px;
+            Brand { }
+            Rectangle { horizontal-stretch: 1; }
+            for glyph[index] in root.icons: NavButton {
+                glyph: glyph; label: root.pages[index];
+                enabled: (!Library.live || Library.active) && !root.quitting && (!Library.busy || Library.network) && root.page < 7;
+                selected: root.page == index || (root.page == 4 && index == 0) || (root.page >= 5 && index == 1);
+                clicked => { root.page = index; }
+            }
+        }
+
+        if root.page == 0: VerticalLayout {
+            Rectangle { vertical-stretch: 1; }
+            Lake {
+                compact: root.compact;
+                online: root.connected && !root.proxy-missing && !root.uncertain;
+                enabled: root.can-toggle;
+                clicked => { root.toggle(); }
+            }
+            Rectangle { height: root.compact ? 8px : 14px; }
+            Text {
+                height: 34px;
+                text: Library.active ? (root.quitting ? "Завершение…" : root.working ? (root.connected ? "Отключение…" : "Подключение…") :
+                    root.uncertain ? "Нет связи со службой" : root.proxy-missing ? "Прокси не настроен" :
+                    root.connected ? "VPN подключён" : "VPN отключён") : root.local-data ? (root.connected ? "Демо-подключение" : "Просмотр профилей") :
+                    root.connected ? "VPN подключён" : "VPN отключён";
+                font-size: 23px; font-weight: 600; color: Colors.text;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text {
+                height: Library.active && root.connection-note != "" ? 40px : 26px;
+                wrap: word-wrap;
+                text: Library.active ? (root.connection-note != "" ? root.connection-note :
+                    root.connected ? "Нажмите для отключения" : root.empty ? "Добавьте профиль VLESS" :
+                    root.selected < 0 ? "Выберите профиль" : "Нажмите для подключения") :
+                    root.empty ? (root.local-data ? "Нет сохранённых профилей" : "Выберите тестовый профиль") :
+                    root.selected < 0 ? "Выберите профиль" :
+                    root.connected ? root.current + "  ·  " + root.modes[root.mode] :
+                    root.local-data ? "Нажмите для демонстрации" : "Нажмите для подключения";
+                overflow: elide;
+                font-size: 14px; color: Colors.secondary;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Rectangle { min-height: 14px; vertical-stretch: 1; }
+            Panel {
+                height: 125px;
+                VerticalLayout {
+                    padding: 6px;
+                    Item {
+                        title: "Профиль"; value: Library.active && root.connected ? root.session-name : root.current; glyph: "\u{E774}";
+                        enabled: !root.locked && !Library.busy;
+                        clicked => { root.page = 1; }
+                    }
+                    HorizontalLayout { padding-left: 49px; padding-right: 14px; Divider {} }
+                    Item {
+                        title: "Режим"; value: root.modes[Library.active && root.connected ? root.session-mode : root.mode]; glyph: "\u{E8AB}";
+                        enabled: !root.locked && !Library.busy;
+                        clicked => { root.page = 4; }
+                    }
+                }
+            }
+            Rectangle { height: root.compact ? 6px : 12px; }
+            HorizontalLayout {
+                height: 24px; alignment: center; spacing: 12px;
+                Text {
+                    text: "DNS  " + (root.local-data ? root.saved-dns : "8.8.8.8");
+                    max-width: 190px; overflow: elide; font-size: 12px; color: Colors.secondary; vertical-alignment: center;
+                }
+                Text { text: "·"; color: Colors.secondary; vertical-alignment: center; }
+                Text { text: "Правила  " + (root.local-data ? root.saved-rules : 3); font-size: 12px; color: Colors.secondary; vertical-alignment: center; }
+            }
+        }
+
+        if root.library-page: LibraryPanel { page <=> root.page; selected: root.selected; }
+        if root.page == 2 && Library.active: SettingsPanel { dark <=> root.dark; apps-mode: root.mode == 2; connected: root.connected; working: root.working; }
+        if root.page == 3 && Library.active: JournalPanel { status: root.service-message; checking: root.checking; check => { root.check-service(); } }
+        if root.page != 0 && !root.library-page && !(Library.active && (root.page == 2 || root.page == 3)): VerticalLayout {
+            padding-top: 20px; spacing: 16px;
+            Text { text: root.pages[root.page]; font-size: 23px; font-weight: 600; color: Colors.text; height: 34px; }
+            if root.page == 1 && !root.empty: Panel {
+                height: min(root.profiles.length, 4) * 56px + 12px;
+                ListView {
+                    x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px;
+                    for entry[i] in root.profiles: Item {
+                        title: entry; glyph: "\u{E774}";
+                        choice: true; selected: i == root.selected;
+                        enabled: !root.locked;
+                        clicked => { root.choose(i); }
+                    }
+                }
+            }
+            if (root.page == 1 && root.empty) || root.page == 4: Panel {
+                VerticalLayout {
+                    padding: 6px;
+                    if root.page == 1 && root.empty: Item {
+                        title: "Вернуть тестовые профили"; glyph: "\u{E710}";
+                        clicked => { root.reset-demo(); }
+                    }
+                    for entry[i] in (root.page == 4 ? root.modes : []): Item {
+                        title: entry; glyph: "\u{E8AB}";
+                        choice: true; selected: i == root.mode;
+                        enabled: !root.connected;
+                        clicked => { root.choose(i); }
+                    }
+                }
+            }
+            if root.page == 1 && !root.connected: Pill {
+                text: "Управление профилями и подписками"; primary: true; enabled: !root.loading;
+                clicked => { Library.clear-fields(); root.page = 5; }
+            }
+            if root.page == 2: Panel {
+                VerticalLayout {
+                    padding: 6px;
+                    Item {
+                        title: "Тёмная тема"; glyph: "\u{E708}"; choice: true; selected: root.dark;
+                        clicked => { root.dark = !root.dark; }
+                    }
+
+                    if !root.local-data && !Library.active: Item {
+                        title: "Пустой список профилей"; glyph: "\u{E8FD}";
+                        choice: true; selected: root.empty; enabled: !root.connected;
+                        clicked => { root.empty = !root.empty; }
+                    }
+                }
+            }
+
+            if root.page == 2 && !Library.active: Panel {
+                VerticalLayout {
+                    padding: 14px; spacing: 8px;
+                    Text { text: "Данные Nothing VPN"; font-weight: 600; color: Colors.text; }
+                    Text {
+                        text: root.storage-message != "" ? root.storage-message :
+                            "Открыть профили и настройки этого пользователя Windows только для чтения.";
+                        color: Colors.secondary; wrap: word-wrap;
+                    }
+                    Item {
+                        title: root.loading ? "Чтение…" : (root.local-data ? "Обновить данные" : "Загрузить с диска");
+                        glyph: "\u{E8E5}"; enabled: !root.loading;
+                        clicked => { root.read-storage(); }
+                    }
+                    if root.local-data: Item {
+                        title: "Вернуть демо"; glyph: "\u{E7A7}"; enabled: !root.loading;
+                        clicked => { root.reset-demo(); }
+                    }
+                }
+            }
+            if root.page == 3: Panel {
+                VerticalLayout {
+                    padding: 18px; spacing: 14px;
+                    Text { text: "Служба на этом компьютере"; font-weight: 600; color: Colors.text; }
+                    Text { text: root.service-message; color: Colors.secondary; wrap: word-wrap; }
+                    Divider {}
+                    Item {
+                        title: root.checking ? "Проверяем…" : "Запросить состояние";
+                        glyph: "\u{E72C}"; enabled: !root.checking;
+                        clicked => { root.check-service(); }
+                    }
+                }
+            }
+            if Library.active && Library.notice != "" && (root.page == 2 || root.page == 4): Text {
+                text: Library.notice; color: Colors.secondary; wrap: word-wrap;
+            }
+            if root.connected && root.page == 1: Text {
+                text: "Для смены профиля отключите VPN.";
+                color: Colors.secondary; wrap: word-wrap;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        if Library.network && !root.library-page: Pill {
+            text: "Обновление подписок · Остановить";
+            clicked => { Library.dispatch("stop",-1); }
+        }
+        if Updates.offer && root.page == 0 && !Library.network: Pill {
+            text: "Доступно обновление  ·  " + Updates.tag; primary: true;
+            clicked => { Options.section = 9; root.page = 2; }
+        }
+        if (!Library.network || root.library-page) && !(Updates.offer && root.page == 0) && !(Library.active && (root.page == 2 || root.page == 3)): Text {
+            text: Library.active ? (root.tray-ready ? (root.to-tray ? "При закрытии  ·  В трей" : "При закрытии  ·  Выход") : "Трей недоступен  ·  Закрытие завершит работу") :
+                Library.live ? "Nothing VPN" :
+                root.local-data ? "Только чтение  ·  Трафик не меняется" : "Демо  ·  Трафик не меняется";
+            height: 18px; font-size: 12px; color: Colors.secondary;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+}

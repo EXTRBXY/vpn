@@ -14,6 +14,7 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
     private readonly RelayCommand _editCommand;
     private readonly RelayCommand _deleteCommand;
     private ProfileListItem? _selectedProfile;
+    private bool _loaded;
 
     public ProfileViewModel(IProfileManagementController controller, SubscriptionViewModel subscriptionManager)
     {
@@ -21,7 +22,7 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
         SubscriptionManager = subscriptionManager;
         SubscriptionManager.ProfilesChanged += (_, _) =>
         {
-            Reload();
+            if (_loaded) Reload();
             ProfilesChanged?.Invoke(this, null);
         };
         AddCommand = new RelayCommand(() => EditRequested?.Invoke(this, null));
@@ -29,7 +30,11 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
         _deleteCommand = new RelayCommand(() => DeleteRequested?.Invoke(this, SelectedProfile?.Profile), () => SelectedProfile is not null);
         EditCommand = _editCommand;
         DeleteCommand = _deleteCommand;
-        Reload();
+    }
+
+    internal void EnsureLoaded(string? activeId)
+    {
+        if (!_loaded) Reload(activeId);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -72,6 +77,7 @@ public sealed class ProfileViewModel : INotifyPropertyChanged
         }
         SelectedProfile = Profiles.FirstOrDefault(x =>
             string.Equals(x.Profile.Id, selectionId, StringComparison.OrdinalIgnoreCase));
+        _loaded = true;
     }
 
     public VpnProfile Save(VpnProfile? existing, string link, string? name, OutboundEngine engine)

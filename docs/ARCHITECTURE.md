@@ -5,20 +5,43 @@ Nothing VPN — Windows-клиент VLESS. Приложение не реали
 окружением (WinINET-прокси, трей). Всё остальное — хранение профилей и подписок, политики маршрутизации,
 обновления — живёт в .NET-коде.
 
-Платформа: .NET 8, Windows x64, WPF. WinForms-клиент `NothingVpn.Tray` удалён на шаге 9 рефакторинга; от него
+Платформа: .NET 10, Windows x64, WPF. WinForms-клиент `NothingVpn.Tray` удалён на шаге 9 рефакторинга; от него
 осталось только имя каталога данных `%LOCALAPPDATA%\NothingVpn.Tray`.
+
+Параллельно идёт [переход на Rust и Slint](adr/0003-rust-migration.md). В
+[`experiments`](../experiments/Cargo.toml) клиент и обработчик службы используют общий модуль
+протокола v5. Rust-клиент передаёт установленной службе .NET команды `getStatus`, `connect` и `disconnect`.
+В [desktop.rs](../experiments/rust-ui/src/desktop.rs) один рабочий поток обслуживает окно и трей.
+Он проверяет состояние через канал раз в 2 секунды во время подключения или при ошибке и раз в 6 секунд
+в простое. При неизменном статусе файлы повторно не читаются. Диагностика использует отдельный запрос.
+[Connection](../experiments/rust-ui/src/connection.rs) управляет сессией, откатом и восстановлением WinINET.
+В [service.rs](../experiments/rust-ui/src/service.rs) сосредоточены открытие и проверка канала.
+Клиент не запускает движки. Генераторы конфигурации и валидация остаются у действующей службы.
+Клиентский модуль [rust-storage](../experiments/rust-storage/src/lib.rs) работает с профилями и настройками
+в контексте пользователя. Снимок для просмотра отделён от рабочего режима. При обычном запуске
+`rust-ui/src/library.rs` удерживает общий мьютекс WPF и запускает операции в фоновых потоках.
+`vless.rs` отвечает за импорт и форматирование, `management.rs` за редактирование и выбор,
+`feed.rs` за загрузку и разбор ответа, `subscriptions.rs` за состояние подписок и согласованное
+сохранение. Служба не зависит от хранилища пользователя.
+
+В Slint [panels.slint](../experiments/rust-ui/src/panels.slint) отображает настройки и журнал.
+Черновик собирается в `rust-ui/src/preferences.rs`, проверяется и сохраняется в `rust-storage/src/preferences.rs`.
+Журнал читает события `subscribeLog`, `log` и `logCleared` через отдельное проверенное соединение.
+За расписание релизов отвечает `updates.rs`, за проверку источника, загрузку и запуск — `installer.rs`.
+Сценарий выхода описан в [UPDATE-HANDOFF](UPDATE-HANDOFF.md).
+Ниже описана штатная сборка.
 
 ## Проекты и слои
 
 | Проект | TFM | Назначение |
 | --- | --- | --- |
-| `NothingVpn.Domain` | `net8.0` | Модели настроек и чистые политики: режимы, DNS, TUN, rule-set, подписки, версии и файлы обновлений. Зависимостей нет. |
-| `NothingVpn.Application` | `net8.0` | Use-case сервисы (`VpnConnectionService`, `SettingsService`, `SubscriptionService`, …), DTO-модели, **порты** (`I*Port`) — интерфейсы к внешнему миру — и граница ядра (`Engine/`: `IVpnEngine`, контракт запроса, `SingBoxVpnEngine`). |
-| `NothingVpn.Presentation` | `net8.0` | UI-независимые контроллеры экранов (`*Controller`) и снимки состояния для любого фронтенда. |
-| `NothingVpn.Infrastructure` | `net8.0-windows` | Реализации портов: sing-box (генератор + раннер), DPAPI-хранилище, WinINET, GitHub-обновления, поиск приложений. Содержит composition root `ApplicationServicesFactory`. |
-| `NothingVpn.Desktop.Wpf` | `net8.0-windows` | Упаковываемый клиент: окна, view model'и, трей, single-instance, тема, обработка исключений. UI-композиция — `Composition/DesktopCompositionRoot`. |
-| `NothingVpn.Service` | `net8.0-windows` | Служба Windows (шаг 7а): хостит ядро и канал `NothingVpn.Service`. Тонкий exe над `Infrastructure/ServiceHost`. Публикуется рядом с клиентом, установщик её пока не ставит. |
-| `tests/NothingVpn.Application.Tests` | `net8.0-windows` | Единственный тестовый проект; покрывает все слои, включая WPF. |
+| `NothingVpn.Domain` | `net10.0` | Модели настроек и чистые политики: режимы, DNS, TUN, rule-set, подписки, версии и файлы обновлений. Зависимостей нет. |
+| `NothingVpn.Application` | `net10.0` | Use-case сервисы (`VpnConnectionService`, `SettingsService`, `SubscriptionService`, …), DTO-модели, **порты** (`I*Port`) — интерфейсы к внешнему миру — и граница ядра (`Engine/`: `IVpnEngine`, контракт запроса, `SingBoxVpnEngine`). |
+| `NothingVpn.Presentation` | `net10.0` | UI-независимые контроллеры экранов (`*Controller`) и снимки состояния для любого фронтенда. |
+| `NothingVpn.Infrastructure` | `net10.0-windows` | Реализации портов: sing-box (генератор + раннер), DPAPI-хранилище, WinINET, GitHub-обновления, поиск приложений. Содержит composition root `ApplicationServicesFactory`. |
+| `NothingVpn.Desktop.Wpf` | `net10.0-windows` | Упаковываемый клиент: окна, view model'и, трей, single-instance, тема, обработка исключений. UI-композиция — `Composition/DesktopCompositionRoot`. |
+| `NothingVpn.Service` | `net10.0-windows` | Служба Windows (шаг 7а): хостит ядро и канал `NothingVpn.Service`. Тонкий exe над `Infrastructure/ServiceHost`. Публикуется рядом с клиентом, установщик её пока не ставит. |
+| `tests/NothingVpn.Application.Tests` | `net10.0-windows` | Единственный тестовый проект; покрывает все слои, включая WPF. |
 
 ### Направление зависимостей
 
@@ -182,22 +205,26 @@ C:\Program Files\NothingVpn\                 ← запись только ад�
 включённый системный прокси, а ядро не работает, прокси восстанавливается. Работающая в службе сессия застрявшей
 не считается.
 
-Второй, UI-уровень композиции — `DesktopCompositionRoot.Create` (`src/NothingVpn.Desktop.Wpf/Composition/`): из
+Второй, UI-уровень композиции — `DesktopCompositionRoot.CreateAsync` (`src/NothingVpn.Desktop.Wpf/Composition/`). Он
+запускает фабрику сервисов в пуле потоков, затем на UI-потоке из
 `ApplicationServiceBundle` собирает контроллеры Presentation и view model'и и отдаёт наружу `DesktopComposition` —
 только типы Application/Presentation и view model'и. Действия оболочки (выход, уведомление об обновлении, окно
 «Что нового») приходят в него делегатами `DesktopShell`. DI-контейнера нет и здесь.
 
 `App` (`App.xaml.cs`) только запускает, связывает и завершает части клиента (классы — в `Platform/`):
 
-1. `SystemThemeWatcher` — тема Windows (событие `UserPreferenceChanged` + опрос раз в секунду).
+1. `SystemThemeWatcher` — тема Windows (событие `UserPreferenceChanged` и контрольная проверка при показе окна).
 2. `SingleInstance.Acquire` — мьютекс, пересылка аргументов первому экземпляру.
-3. `DesktopCompositionRoot.Create`, затем `GlobalExceptionHandler.Attach` (см. «Обработка исключений»).
-4. `MainWindow` и `TrayIcon` (меню, состояние, balloon-уведомление).
+3. `DesktopCompositionRoot.CreateAsync` и создание `MainWindow`. Если инициализация занимает ещё более 200 мс,
+   показывается ожидание без доступных команд. Статус службы проверяется до восстановления прокси.
+4. `GlobalExceptionHandler.Attach`, привязка модели окна и `TrayIcon`. Запрос закрытия во время инициализации
+   обрабатывается после проверки сессии, до автоподключения.
 5. При `--smoke-test` — выход с кодом 0. Иначе: сообщение о повреждённых файлах, `UpdateCheckScheduler`
    (проверка при старте + таймер 30 мин), `ApplyStartupAsync` (`--start`/`--mode`/`--profile`),
    `SubscriptionRefreshScheduler` (через 5 с после старта + таймер 15 мин), сервер single-instance.
 
-Порядок шагов и интервалы те же, что были в `App.xaml.cs` до шага 5.
+Деревья представлений профилей, настроек и диагностики создаются при первом показе через `DeferredPage`.
+Список редактора профилей загружается при первом входе. Обновления подписок по-прежнему обновляют главную.
 
 Ядро выбирается там же: `PipeVpnEngine` (служба) по умолчанию, `SingBoxVpnEngine` внутри процесса — только при
 переменной окружения `NOTHINGVPN_ENGINE=inprocess` (разработка без установленной службы; для TUN клиент нужно
@@ -415,7 +442,8 @@ rule-set. Сообщения разделы показывают через `Set
 - Синхронные операции с диском и DPAPI (`AppStateStore.Load/Update`) вызываются в том числе из UI-потока; частый
   опрос статуса (`IsRunning`) диск не трогает.
 - `SingBoxRunner.ValidateConfig` синхронно ждёт `sing-box check` (`GetAwaiter().GetResult()`), тайм-аут 2 с.
-- Таймеры WPF (`DispatcherTimer`): тема — 1 с (`SystemThemeWatcher`), обновление журнала в диагностике — 1 с (снимок
+- Таймеры WPF (`DispatcherTimer`): тема — каждые 15 с только при видимом окне, обновление журнала — каждую
+  секунду только при видимой диагностике и сразу при её открытии (снимок
   берётся, только если изменилась `ILogPort.Version`; строка состояния архива — если сменился её текст), проверка обновлений — 30 мин (`UpdateCheckScheduler`),
   подписки — 15 мин (`SubscriptionRefreshScheduler`), встроенные rule-set — 15 мин опроса
   (`BuiltinRuleSetRefreshScheduler`, due по `builtinRuleSetsUpdateIntervalHours`, по умолчанию 24 ч).

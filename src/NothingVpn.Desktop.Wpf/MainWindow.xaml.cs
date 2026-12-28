@@ -5,12 +5,11 @@ namespace NothingVpn.Desktop.Wpf;
 
 public partial class MainWindow : Window
 {
-    private readonly MainViewModel _viewModel;
-    public MainWindow(MainViewModel viewModel)
+    internal bool CloseRequestedDuringStartup { get; private set; }
+
+    public MainWindow()
     {
-        _viewModel = viewModel;
         InitializeComponent();
-        DataContext = viewModel;
         Closing += OnClosing;
         StateChanged += (_, _) =>
         {
@@ -23,14 +22,15 @@ public partial class MainWindow : Window
     {
         if (App.IsExitRequested)
             return;
-        if (!_viewModel.CloseToTray)
+        e.Cancel = true;
+        if (DataContext is not MainViewModel viewModel)
         {
-            e.Cancel = true;
-            _viewModel.RequestExit();
+            CloseRequestedDuringStartup = true;
+            Hide();
             return;
         }
-        e.Cancel = true;
-        Hide();
+        if (viewModel.CloseToTray) Hide();
+        else viewModel.RequestExit();
     }
 
     public void BringToFront()

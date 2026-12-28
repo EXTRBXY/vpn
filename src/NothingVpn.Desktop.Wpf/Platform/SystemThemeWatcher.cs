@@ -5,11 +5,11 @@ namespace NothingVpn.Desktop.Wpf;
 
 /// <summary>
 /// Следит за светлой/тёмной темой Windows. Событие системы приходит не всегда, поэтому тема ещё и опрашивается
-/// раз в секунду.
+/// при показе окна и раз в 15 секунд, пока окно видно.
 /// </summary>
 internal sealed class SystemThemeWatcher : IDisposable
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _timer;
@@ -25,9 +25,14 @@ internal sealed class SystemThemeWatcher : IDisposable
     public void Start()
     {
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
-        ThemeManager.ApplySystemTheme();
         _isDarkTheme = ThemeManager.IsDarkTheme();
-        _timer.Start();
+        ThemeManager.ApplyTheme(_isDarkTheme);
+    }
+
+    public void SetVisible(bool visible)
+    {
+        if (visible) Refresh();
+        _timer.IsEnabled = visible;
     }
 
     public void Dispose()
@@ -50,6 +55,6 @@ internal sealed class SystemThemeWatcher : IDisposable
         var dark = ThemeManager.IsDarkTheme();
         if (dark == _isDarkTheme) return;
         _isDarkTheme = dark;
-        ThemeManager.ApplySystemTheme();
+        ThemeManager.ApplyTheme(dark);
     }
 }

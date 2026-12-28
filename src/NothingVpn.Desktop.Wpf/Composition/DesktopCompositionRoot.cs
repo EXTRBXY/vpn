@@ -30,18 +30,21 @@ internal sealed record DesktopComposition(
 /// </summary>
 internal static class DesktopCompositionRoot
 {
-    public static DesktopComposition Create(DesktopShell shell)
+    public static async Task<DesktopComposition> CreateAsync(DesktopShell shell)
     {
-        var services = ApplicationServicesFactory.CreateDefault();
+        // Запрос статуса службы и восстановление прокси могут ждать ответа Windows.
+        // Модели представления с DispatcherTimer создаём уже на потоке окна.
+        var services = await CreateServicesAsync();
         var connectionController = new ConnectionController(
             services.VpnConnectionService,
             services.ElevationPort);
         var screenController = new ConnectionScreenController(
             services.ProfileService,
             services.SettingsService);
+        var state = services.SettingsService.GetState();
         var profileController = new ProfileManagementController(
             services.ProfileService,
-            services.SettingsService.GetState().ActiveProfileId);
+            state.ActiveProfileId);
         var subscriptionController = new SubscriptionManagementController(services.SubscriptionService);
 
         var subscriptionViewModel = new SubscriptionViewModel(subscriptionController);
@@ -51,7 +54,7 @@ internal static class DesktopCompositionRoot
             installer: services.InstallerUpdateService,
             launcher: services.InstallerLaunchService,
             settings: services.SettingsService,
-            state: services.SettingsService.GetState(),
+            state: state,
             log: services.Log,
             exitThenLaunch: shell.ExitThenLaunch,
             notifyAvailable: shell.NotifyUpdateAvailable,
@@ -63,7 +66,8 @@ internal static class DesktopCompositionRoot
             services.RuleSetFileService,
             services.AppDiscovery,
             services.SettingsService,
-            updateViewModel);
+            updateViewModel,
+            state);
         var mainViewModel = new MainViewModel(
             screenController,
             connectionController,
@@ -83,4 +87,7 @@ internal static class DesktopCompositionRoot
             services.StorageHealthService,
             services.Log);
     }
+
+    private static Task<ApplicationServiceBundle> CreateServicesAsync() =>
+        Task.Run(ApplicationServicesFactory.CreateDefault);
 }

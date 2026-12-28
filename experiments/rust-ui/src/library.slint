@@ -1,0 +1,290 @@
+import { Action, Colors, Panel, NavButton, Icon } from "controls.slint";
+import { ListView } from "std-widgets.slint";
+
+export struct Entry { title: string, detail: string }
+
+export global Library {
+    in-out property <bool> active;
+    in-out property <bool> live;
+    in-out property <bool> busy;
+    in-out property <bool> network;
+    in-out property <string> notice;
+    in-out property <[Entry]> profiles;
+    in-out property <[Entry]> subscriptions;
+    in-out property <int> index: -1;
+    in-out property <string> name;
+    in-out property <string> link;
+    in-out property <string> detail;
+    in-out property <int> engine;
+    in-out property <bool> enabled;
+    in-out property <bool> proxy;
+    in-out property <bool> confirm;
+    callback dispatch(string,int);
+
+    public function clear-fields() {
+        link = "";
+        name = "";
+        detail = "";
+        notice = "";
+        index = -1;
+        confirm = false;
+        enabled = true;
+        proxy = false;
+        engine = 0;
+    }
+}
+
+export component Pill inherits Action {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> danger;
+    label: text;
+    height: 38px;
+    border-radius: 12px;
+    background: root.hover || root.down ? Colors.active : root.primary ? Colors.active : Colors.surface;
+    Text {
+        text: root.text; color: !root.enabled ? Colors.secondary :
+            root.danger ? (Colors.dark ? #ffb79f : #994c39) : root.primary ? Colors.green : Colors.text;
+        font-size: 13px; font-weight: root.primary ? 600 : 400;
+        vertical-alignment: center; horizontal-alignment: center; overflow: elide;
+    }
+}
+
+export component Field inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> value <=> editor.text;
+    private property <bool> show;
+    spacing: 5px;
+    height: 66px;
+    Text { text: root.title; height: 18px; color: Colors.secondary; font-size: 13px; }
+    Rectangle {
+        border-radius: 12px; background: Colors.surface;
+        border-width: editor.has-focus ? 1px : 0px;
+        border-color: Colors.blue;
+        HorizontalLayout {
+            padding-left: 12px; padding-right: 4px; spacing: 4px;
+            Rectangle {
+                clip: true;
+                horizontal-stretch: 1;
+                if root.value == "": Text {
+                    color: Colors.secondary; font-size: 13px; text: root.hint;
+                    vertical-alignment: center; overflow: elide;
+                }
+                editor := TextInput {
+                    width: parent.width; height: parent.height;
+                    single-line: true; color: Colors.text; font-size: 14px;
+                    input-type: root.secret && !root.show ? password : text;
+                    vertical-alignment: center;
+                    enabled: !Library.busy;
+                    accessible-label: root.title;
+                }
+            }
+            if root.secret: NavButton {
+                glyph: root.show ? "\u{ED1A}" : "\u{E7B3}";
+                label: root.show ? "Скрыть" : "Показать";
+                clicked => { root.show = !root.show; }
+            }
+            if root.secret: NavButton {
+                label: "Вставить из буфера"; glyph: "\u{E77F}"; enabled: !Library.busy;
+                clicked => { Library.dispatch("paste", -1); }
+            }
+        }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <Entry> entry;
+    in property <bool> selected;
+    in property <bool> subscription;
+    in property <int> index;
+    height: 58px;
+    border-radius: 12px;
+    background: root.selected ? Colors.active : transparent;
+    HorizontalLayout {
+        padding-left: 4px; padding-right: 4px;
+        Action {
+            horizontal-stretch: 1; border-radius: 12px;
+            label: root.subscription ? "Открыть " + root.entry.title : "Выбрать " + root.entry.title;
+            enabled: !Library.busy;
+            background: self.hover ? Colors.hover : transparent;
+            HorizontalLayout {
+                padding-left: 5px; spacing: 8px;
+                Icon {
+                    width: 20px; color: root.selected ? Colors.green : Colors.blue;
+                    text: root.subscription ? "\u{E8F7}" : root.selected ? "\u{E73E}" : "\u{E774}";
+                }
+                VerticalLayout {
+                    padding-top: 6px; padding-bottom: 6px;
+                    Text { text: root.entry.title; color: Colors.text; vertical-alignment: center; overflow: elide; }
+                    Text { text: root.entry.detail; color: Colors.secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                }
+            }
+            clicked => { Library.dispatch(root.subscription ? "subscription" : "select", root.index); }
+        }
+        VerticalLayout {
+            alignment: center;
+            NavButton {
+                label: root.subscription ? "Обновить подписку" : "Изменить профиль";
+                glyph: root.subscription ? "\u{E72C}" : "\u{E70F}";
+                enabled: !Library.busy;
+                clicked => { Library.dispatch(root.subscription ? "refresh" : "profile",root.index); }
+            }
+        }
+    }
+}
+
+export component LibraryPanel inherits VerticalLayout {
+    in-out property <int> page;
+    in property <int> selected;
+    private property <bool> sub: page == 6 || page == 8;
+    private property <bool> editor: page == 7 || page == 8;
+    private property <bool> existing: Library.index >= 0;
+    private property <[Entry]> rows: sub ? Library.subscriptions : Library.profiles;
+    private property <[string]> engines: ["Авто", "sing-box", "Xray"];
+    spacing: 9px;
+    padding-top: 5px;
+    if root.page == 5: VerticalLayout {
+        spacing: 14px;
+        Text { text: "Nothing VPN"; font-size: 22px; font-weight: 600; color: Colors.text; height: 34px; }
+        Panel {
+            VerticalLayout {
+                padding: 18px; spacing: 12px;
+                Text {
+                    text: "Профили и подписки общие с основным клиентом. Закройте его, включая значок в трее.";
+                    color: Colors.text; wrap: word-wrap;
+                }
+                Text {
+                    text: "Клиент использует установленную службу. При запуске он проверит подключение и восстановит прокси после сбоя.";
+                    color: Colors.secondary; wrap: word-wrap;
+                }
+            }
+        }
+        Pill {
+            text: Library.busy ? "Открываем…" : "Открыть клиент"; primary: true; enabled: !Library.busy;
+            clicked => { Library.dispatch("open", -1); }
+        }
+        if !Library.live: Pill { text: "Назад"; enabled: !Library.busy; clicked => { root.page = 1; Library.clear-fields(); } }
+        Rectangle { vertical-stretch: 1; }
+    }
+    if root.page == 1 || root.page == 6: VerticalLayout {
+        spacing: 9px;
+        HorizontalLayout {
+            spacing: 6px;
+            Pill { text: "Профили"; enabled: !Library.busy; primary: !root.sub; clicked => { root.page = 1; Library.notice = ""; } }
+            Pill { text: "Подписки"; enabled: !Library.busy; primary: root.sub; clicked => { root.page = 6; Library.notice = ""; } }
+        }
+        Panel {
+            vertical-stretch: 1;
+            if root.rows.length != 0: ListView {
+                x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+                for data[i] in root.rows: Row {
+                    entry: data; index: i;
+                    subscription: root.sub; selected: !root.sub && i == root.selected;
+                }
+            }
+            if root.rows.length == 0: Text {
+                color: Colors.secondary; horizontal-alignment: center; vertical-alignment: center;
+                text: root.sub ? "Нет подписок" : "Добавьте первую ссылку VLESS";
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Pill {
+                text: root.sub ? "+ Подписка" : "+ Импорт VLESS";
+                enabled: !Library.busy; primary: true;
+                clicked => { Library.dispatch(root.sub ? "subscription" : "profile",-1); }
+            }
+            if root.sub: Pill {
+                text: "Обновить все"; enabled: !Library.busy && root.rows.length > 0;
+                clicked => { Library.dispatch("all",-1); }
+            }
+            if !root.sub: Pill {
+                text: "На главную"; enabled: !Library.busy;
+                clicked => { root.page = 0; }
+            }
+        }
+    }
+    if root.editor && !Library.confirm: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 36px; spacing: 8px;
+            Text {
+                text: root.sub ? (root.existing ? "Подписка" : "Новая подписка") :
+                    root.existing ? "Профиль" : "Импорт VLESS";
+                font-size: 21px; font-weight: 600; color: Colors.text; vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Pill { text: "Назад"; width: 76px; enabled: !Library.busy; clicked => { Library.clear-fields(); root.page = root.sub ? 6 : 1; } }
+        }
+        Field { title: "Название"; hint: root.sub ? "Подписка" : "Из ссылки"; value <=> Library.name; }
+        Field {
+            title: root.sub ? "Адрес подписки" : root.existing ? "Ссылка VLESS" : "VLESS · одна или несколько строк";
+            hint: root.sub ? "https://…" : "vless://…"; secret: true; value <=> Library.link;
+        }
+        if !root.sub: HorizontalLayout {
+            spacing: 5px;
+            for engine[i] in root.engines: Pill {
+                text: engine; primary: max(0,Library.engine) == i; enabled: !Library.busy;
+                clicked => { Library.engine = i; }
+            }
+        }
+        if root.sub: HorizontalLayout {
+            spacing: 5px;
+            Pill {
+                text: Library.enabled ? "✓ Автообновление" : "Автообновление"; primary: Library.enabled;
+                enabled: !Library.busy; clicked => { Library.enabled = !Library.enabled; }
+            }
+            Pill {
+                text: Library.proxy ? "✓ Сист. прокси" : "Сист. прокси"; primary: Library.proxy;
+                enabled: !Library.busy; clicked => { Library.proxy = !Library.proxy; }
+            }
+        }
+        if root.sub && !root.existing: Text {
+            text: "После сохранения клиент сразу загрузит подписку."; wrap: word-wrap;
+            color: Colors.secondary; font-size: 12px;
+        }
+        if Library.detail != "": Text {
+            text: Library.detail; font-size: 12px; color: Colors.secondary;
+            wrap: word-wrap; overflow: elide; max-height: 51px;
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 6px;
+            if root.existing: Pill {
+                text: "Удалить"; danger: true; enabled: !Library.busy;
+                clicked => { Library.confirm = true; Library.notice = ""; }
+            }
+            if !root.sub && root.existing: Pill {
+                text: "Копировать"; enabled: !Library.busy; clicked => { Library.dispatch("copy",Library.index); }
+            }
+            Pill {
+                text: "Сохранить"; primary: true; enabled: !Library.busy && Library.link != "";
+                clicked => { Library.dispatch(root.sub ? "save-sub" : "save-profile",Library.index); }
+            }
+        }
+    }
+    if root.editor && Library.confirm: VerticalLayout {
+        spacing: 16px;
+        Text { text: "Подтвердите удаление"; font-size: 21px; font-weight: 600; color: Colors.text; }
+        Text { text: Library.name; wrap: word-wrap; max-height: 64px; overflow: elide; color: Colors.text; }
+        Text { text: root.sub ? "Удалятся подписка и её версии профилей. Профили из других источников сохранятся." :
+            "Удалится выбранная версия профиля. Узел из подписки может вернуться при обновлении.";
+            wrap: word-wrap; color: Colors.secondary; }
+        HorizontalLayout {
+            spacing: 6px;
+            Pill { text: "Отмена"; enabled: !Library.busy; clicked => { Library.confirm = false; } }
+            Pill {
+                text: "Удалить"; danger: true; enabled: !Library.busy;
+                clicked => { Library.dispatch(root.sub ? "delete-sub" : "delete-profile",Library.index); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+    if Library.notice != "": HorizontalLayout {
+        height: 42px; spacing: 4px;
+        Text { text: Library.notice; color: Colors.secondary; wrap: word-wrap; overflow: elide; font-size: 13px; vertical-alignment: center; }
+        if Library.network: Pill { text: "Стоп"; width: 62px; clicked => { Library.dispatch("stop",-1); } }
+    }
+}

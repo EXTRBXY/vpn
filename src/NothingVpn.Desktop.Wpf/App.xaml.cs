@@ -23,7 +23,7 @@ public partial class App : System.Windows.Application
 
     public static bool IsExitRequested { get; private set; }
 
-    protected override void OnStartup(System.Windows.StartupEventArgs e)
+    protected override async void OnStartup(System.Windows.StartupEventArgs e)
     {
         base.OnStartup(e);
         _theme = new SystemThemeWatcher(Dispatcher);
@@ -45,11 +45,19 @@ public partial class App : System.Windows.Application
 
         try
         {
-            var composition = DesktopCompositionRoot.Create(new DesktopShell(
+            var initializing = DesktopCompositionRoot.CreateAsync(new DesktopShell(
                 RequestExit,
                 ExitThenLaunch,
                 release => _tray?.ShowUpdateAvailable(release),
                 changelog => AppDialogs.ShowReleaseChangelog(_window, changelog)));
+            _window = new MainWindow();
+            _window.IsVisibleChanged += (_, _) => _theme.SetVisible(_window.IsVisible);
+            MainWindow = _window;
+            var showProgress = !smokeTest && !initializing.IsCompleted &&
+                await Task.WhenAny(initializing, Task.Delay(200)) != initializing;
+            if (showProgress) _window.Show();
+
+            var composition = await initializing;
             var exceptions = new GlobalExceptionHandler(
                 composition.Log,
                 message =>
@@ -65,8 +73,12 @@ public partial class App : System.Windows.Application
             var viewModel = composition.Main;
             _viewModel = viewModel;
             viewModel.ConnectionStateChanged += (_, connected) => _tray?.SetConnected(connected);
-            _window = new MainWindow(viewModel);
-            MainWindow = _window;
+            _window.DataContext = viewModel;
+            if (_window.CloseRequestedDuringStartup)
+            {
+                RequestExit();
+                return;
+            }
             _tray = new TrayIcon(
                 Dispatcher,
                 ShowMainWindow,
@@ -75,10 +87,10 @@ public partial class App : System.Windows.Application
                 RequestExit,
                 ex => exceptions.HandleUiException(ex));
             _tray.SetConnected(composition.Connection.IsRunning);
-            _window.Show();
+            if (!showProgress) _window.Show();
             if (smokeTest)
             {
-                Dispatcher.BeginInvoke(ExitSmokeTest);
+                await Dispatcher.InvokeAsync(ExitSmokeTest);
                 return;
             }
 

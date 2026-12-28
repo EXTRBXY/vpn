@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 env:
-  DOTNET_VERSION: '8.0.x'
+  DOTNET_VERSION: '10.0.x'
   # Версия sing-box из https://github.com/SagerNet/sing-box/releases (имя архива sing-box-VERSION-windows-amd64.zip)
   SING_BOX_VERSION: '1.13.21'
   SING_BOX_SHA256: 'a03291793d3a3c6e266447a58140657ac099ff278abf3b8ff678932356a62ced'

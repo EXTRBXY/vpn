@@ -1,0 +1,227 @@
+#![windows_subsystem = "windows"]
+
+use slint::ComponentHandle;
+mod connection;
+mod desktop;
+mod installer;
+mod journal;
+mod library;
+mod native;
+mod preferences;
+mod proxy;
+mod service;
+mod simulation;
+mod storage;
+mod tray;
+mod updates;
+
+slint::slint! {
+    #[edition = "1.19"]
+    export { Options, Journal, Updates, RuleRow } from "panels.slint";
+    export { Preview } from "preview.slint";
+    export { Library, Entry } from "library.slint";
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let ui = Preview::new()?;
+    storage::bind(&ui);
+    journal::bind(&ui);
+    library::bind(&ui);
+    let weak = ui.as_weak();
+    ui.on_check_service(move || {
+        let Some(window) = weak.upgrade() else { return };
+        if window.get_checking() {
+            return;
+        }
+        window.set_checking(true);
+        window.set_service_message("Проверяем канал службы…".into());
+        let target = weak.clone();
+        let worker = std::thread::Builder::new()
+            .name("service-status".into())
+            .spawn(move || {
+                let result = service::check();
+                // Если пользователь закрыл окно, доставлять результат уже некому.
+                let _ = target.upgrade_in_event_loop(move |window| {
+                    window.set_service_message(result.into());
+                    window.set_checking(false);
+                });
+            });
+        if worker.is_err() {
+            window.set_service_message("Не удалось начать проверку.".into());
+            window.set_checking(false);
+        }
+    });
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    ui.set_dark(args.iter().any(|arg| arg == "--dark"));
+    if args.iter().any(|arg| arg == "--connected") {
+        ui.set_connected(true);
+    }
+    if args.iter().any(|arg| arg == "--empty") {
+        ui.set_empty(true);
+        ui.set_connected(false);
+    }
+    if let Some(i) = args.iter().position(|arg| arg == "--page") {
+        let page = match args.get(i + 1).and_then(|arg| arg.to_str()) {
+            Some("home") => 0,
+            Some("profiles") => 1,
+            Some("settings") => 2,
+            Some("diagnostics") => 3,
+            Some("mode") => 4,
+            Some("manage") => 5,
+            Some("subscriptions") => 6,
+            Some("edit") => 7,
+            Some("feed") => 8,
+            _ => return Err("Неизвестный раздел".into()),
+        };
+        ui.set_page(page);
+    }
+    if let Some(i) = args.iter().position(|arg| arg == "--snapshot") {
+        if args.iter().any(|arg| arg == "--sample-storage") {
+            storage::sample(&ui);
+        }
+        if args.iter().any(|arg| arg == "--sample-library") {
+            library::sample(&ui);
+            sample_panels(&ui);
+            if let Some(i) = args.iter().position(|v| v == "--section") {
+                let section = args
+                    .get(i + 1)
+                    .and_then(|v| v.to_str())
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .filter(|v| (0..=9).contains(v))
+                    .ok_or("Нет такого раздела")?;
+                ui.global::<Options>().set_section(section);
+            }
+        }
+        let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
+        let size = if args.iter().any(|arg| arg == "--small") {
+            slint::LogicalSize::new(360., 514.)
+        } else {
+            slint::LogicalSize::new(410., 554.)
+        };
+        ui.window().set_size(size);
+        let frame = ui.window().take_snapshot()?;
+        let file = std::fs::File::create_new(path)?;
+        let mut encoder = png::Encoder::new(file, frame.width(), frame.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.write_header()?.write_image_data(frame.as_bytes())?;
+    } else if args.iter().any(|arg| arg == "--smoke-test") {
+        ui.show()?;
+        ui.window().take_snapshot()?;
+        ui.set_connected(false);
+        ui.set_empty(true);
+        ui.invoke_toggle();
+        assert!(!ui.get_connected());
+        ui.set_empty(false);
+        ui.set_page(1);
+        ui.invoke_choose(2);
+        assert_eq!((ui.get_page(), ui.get_selected()), (0, 2));
+        ui.set_page(4);
+        ui.invoke_choose(1);
+        assert_eq!((ui.get_page(), ui.get_mode()), (0, 1));
+        ui.invoke_toggle();
+        assert!(ui.get_connected());
+        ui.set_page(1);
+        ui.invoke_choose(0);
+        assert_eq!(ui.get_selected(), 2);
+        ui.invoke_toggle();
+        assert!(!ui.get_connected());
+        for dark in [false, true] {
+            ui.set_dark(dark);
+            for page in 0..=4 {
+                ui.set_page(page);
+                ui.window().take_snapshot()?;
+            }
+        }
+        storage::sample(&ui);
+        assert!(ui.get_local_data());
+        assert_eq!((ui.get_selected(), ui.get_mode()), (1, 2));
+        for page in [2, 1, 0] {
+            ui.set_page(page);
+            ui.window().take_snapshot()?;
+        }
+        ui.set_page(1);
+        ui.invoke_choose(99);
+        assert_eq!(ui.get_selected(), 99);
+        ui.invoke_reset_demo();
+        assert!(!ui.get_local_data());
+        assert_eq!((ui.get_selected(), ui.get_mode()), (0, 0));
+        ui.set_page(5);
+        ui.window().take_snapshot()?;
+        for dark in [false, true] {
+            ui.set_dark(dark);
+            for page in [1, 6, 7, 8] {
+                ui.set_page(page);
+                library::sample(&ui);
+                ui.window().take_snapshot()?;
+                if page >= 7 {
+                    ui.global::<Library>().set_confirm(true);
+                    ui.window().take_snapshot()?;
+                }
+                ui.global::<Library>().invoke_clear_fields();
+            }
+        }
+        sample_panels(&ui);
+        for dark in [false, true] {
+            ui.set_dark(dark);
+            ui.set_page(2);
+            for section in 0..=9 {
+                ui.global::<Options>().set_section(section);
+                ui.window().take_snapshot()?;
+            }
+            ui.set_page(3);
+            ui.window().take_snapshot()?;
+        }
+        library::smoke(&ui, args.iter().any(|a| a == "--test-tray"))?;
+    } else {
+        if !args.iter().any(|arg| arg == "--demo") {
+            ui.invoke_reset_demo();
+            ui.set_page(5);
+            let lib = ui.global::<Library>();
+            lib.set_live(true);
+            lib.invoke_dispatch("open".into(), -1);
+        }
+        ui.show()?;
+        slint::run_event_loop_until_quit()?;
+        let _ = ui.hide();
+        ui.on_update_tray(|| {});
+        ui.global::<Library>().invoke_dispatch("release".into(), -1);
+        drop(ui);
+        updates::after_exit();
+    }
+    Ok(())
+}
+fn sample_panels(ui: &Preview) {
+    use nothing_vpn_storage::{AppState, DomainException, RuleAction, RuleSet};
+    let mut state = AppState::default();
+    state.domain_exceptions.push(DomainException {
+        domain: "example.org".into(),
+        ..Default::default()
+    });
+    state
+        .tun_app_process_paths
+        .push(r"C:\Apps\Browser.exe".into());
+    for (i, title) in ["Geosite · категория RU", "Geosite · реклама", "GeoIP · RU"]
+        .iter()
+        .enumerate()
+    {
+        state.user_rule_sets.push(RuleSet {
+            name: title.to_string(),
+            builtin_id: Some(i.to_string()),
+            enabled: i != 2,
+            action: if i == 1 {
+                RuleAction::Block
+            } else {
+                RuleAction::Direct
+            },
+            ..Default::default()
+        });
+    }
+    preferences::load(ui, &state);
+    ui.global::<Updates>()
+        .set_version(installer::version().into());
+    journal::event("app", 2, "Клиент запущен.");
+    journal::event("app/subscriptions", 2, "Обновлена одна подписка.");
+    journal::event("app/connection", 2, "VPN подключён.");
+    ui.set_service_message("Служба доступна. VPN подключён.".into());
+    ui.global::<Journal>().invoke_command("refresh".into());
+}

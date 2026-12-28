@@ -1,0 +1,9 @@
+[package]
+name = "nothing-vpn-service"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+nothing-vpn-protocol.workspace = true
+tokio.workspace = true

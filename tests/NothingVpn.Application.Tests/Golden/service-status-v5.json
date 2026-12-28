@@ -1,0 +1,6 @@
+[
+  {"contractVersion":5,"type":"getStatus","id":7},
+  {"contractVersion":5,"type":"result","id":7,"status":{"contractVersion":5,"isRunning":false,"mode":"proxy"}},
+  {"contractVersion":5,"type":"result","id":7,"status":{"contractVersion":5,"isRunning":true,"mode":"tun","profileId":"sample"}},
+  {"contractVersion":5,"type":"status","status":{"contractVersion":5,"isRunning":true,"mode":"tun_apps","profileId":"sample"}}
+]

@@ -61,7 +61,7 @@ function Invoke-Tests {
 }
 
 function Invoke-WpfSmokeTest {
-    $application = Join-Path $script:RepoRoot "src\NothingVpn.Desktop.Wpf\bin\$Configuration\net8.0-windows\$Runtime\NothingVpn.Desktop.Wpf.exe"
+    $application = Join-Path $script:RepoRoot "src\NothingVpn.Desktop.Wpf\bin\$Configuration\net10.0-windows\$Runtime\NothingVpn.Desktop.Wpf.exe"
     if (-not (Test-Path -LiteralPath $application)) {
         throw "WPF smoke-test executable not found: $application"
     }

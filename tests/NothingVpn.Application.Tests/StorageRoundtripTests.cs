@@ -15,7 +15,7 @@ namespace NothingVpn.Application.Tests;
 /// без потерь. Новое свойство модели роняет тест покрытия, пока его не заполнят здесь; после этого roundtrip
 /// упадёт, если поле не сохраняется (нет [JsonPropertyName] или не проброшено через SubscriptionRecord).
 /// </summary>
-public sealed class StorageRoundtripTests : IDisposable
+public sealed partial class StorageRoundtripTests : IDisposable
 {
     private readonly string _root = Path.Combine(
         Path.GetTempPath(),

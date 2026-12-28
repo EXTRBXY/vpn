@@ -10,6 +10,7 @@ using NothingVpn.Desktop.Wpf;
 using NothingVpn.Application.Models;
 using NothingVpn.Application.Ports;
 using NothingVpn.Infrastructure.Diagnostics;
+using DataGrid = System.Windows.Controls.DataGrid;
 using NothingVpn.Infrastructure.Ports;
 using NothingVpn.Presentation;
 using Button = System.Windows.Controls.Button;
@@ -265,11 +266,23 @@ public sealed class WpfSettingsBindingTests
         var settings = h.Create();
         var profiles = new ProfileViewModel(new FakeProfiles(screen), new SubscriptionViewModel(new EmptySubscriptions()));
         var main = new MainViewModel(screen, connection, profiles, settings, null!, new EmptyLog(), () => { });
-        var window = new MainWindow(main); // Разметка главного окна загружается и привязывается без показа.
+        var window = new MainWindow();
+        WpfThemeChecks.Capture(window, "main-loading");
+        window.DataContext = main;
         Assert.Same(main, window.DataContext);
         WpfThemeChecks.Capture(window, "main-home");
+        Assert.Empty(Descendants<ProfilesView>((DependencyObject)window.Content));
+        Assert.Empty(profiles.Profiles);
+        Assert.Empty(Descendants<SettingsView>((DependencyObject)window.Content));
+        Assert.Empty(Descendants<DiagnosticsView>((DependencyObject)window.Content));
+        connection.SetRunning(true);
+        Assert.True(main.IsConnected);
+        WpfThemeChecks.Capture(window, "main-connected");
+        connection.SetRunning(false);
         main.ShowProfilesCommand.Execute(null);
+        Assert.Equal("p1", Assert.Single(profiles.Profiles).Profile.Id);
         WpfThemeChecks.Capture(window, "main-profiles");
+        Assert.Single(Descendants<ProfilesView>((DependencyObject)window.Content));
         main.ShowSettingsCommand.Execute(null);
         WpfThemeChecks.Capture(window, "main-settings");
         var settingsView = Descendants<SettingsView>((DependencyObject)window.Content).Single();
@@ -280,6 +293,7 @@ public sealed class WpfSettingsBindingTests
         settingsScroll.ScrollToHome();
         main.ShowDiagnosticsCommand.Execute(null);
         WpfThemeChecks.Capture(window, "main-diagnostics");
+        Assert.Single(Descendants<DiagnosticsView>((DependencyObject)window.Content));
         main.ShowHomeCommand.Execute(null);
         var combo = new ComboBox { DataContext = main };
         combo.SetBinding(ItemsControl.ItemsSourceProperty, new System.Windows.Data.Binding(nameof(MainViewModel.Profiles)));
@@ -297,6 +311,8 @@ public sealed class WpfSettingsBindingTests
         main.ShowHomeCommand.Execute(null);
         main.ShowSettingsCommand.Execute(null);
         Assert.Equal("Keep draft", settings.Tun.InterfaceName);
+        Assert.Same(settingsView, Descendants<SettingsView>((DependencyObject)window.Content).Single());
+        main.ShowHomeCommand.Execute(null);
 
         main.ApplyStartupAsync(StartupOptions.Parse(["--start", "--profile", "gone"])).GetAwaiter().GetResult();
         Assert.Equal(0, connection.Starts);
@@ -383,6 +399,12 @@ public sealed class WpfSettingsBindingTests
         Assert.Equal("Сохранение журнала между подключениями выключено.", vm.PersistentLogInfo);
         Assert.DoesNotContain("debug line", vm.LogText);
         Assert.Contains("info line", vm.LogText);
+        vm.SetVisible(false);
+        log.Append(LogLevel.Info, AppLogSources.App, "hidden line");
+        Assert.DoesNotContain("hidden line", vm.LogText);
+        vm.SetVisible(true);
+        Assert.Contains("hidden line", vm.LogText);
+        vm.SetVisible(false);
 
         var view = new DiagnosticsView { DataContext = vm };
         view.Measure(new System.Windows.Size(850, 700));
@@ -488,7 +510,8 @@ public sealed class WpfSettingsBindingTests
         public int Stops { get; private set; }
         public VpnConnectionStatus GetStatus() => new() { IsRunning = IsRunning };
         public Task<ConnectionStartOutcome> StartAsync(string profileId, CancellationToken cancellationToken = default) { Starts++; return _start.Task; }
-        public void CompleteStart() { IsRunning = true; ConnectionStateChanged?.Invoke(this, true); _start.SetResult(new ConnectionStartOutcome(true)); }
+        public void SetRunning(bool running) { IsRunning = running; ConnectionStateChanged?.Invoke(this, running); }
+        public void CompleteStart() { SetRunning(true); _start.SetResult(new ConnectionStartOutcome(true)); }
         public Task StopAsync(CancellationToken cancellationToken = default) { Stops++; IsRunning = false; ConnectionStateChanged?.Invoke(this, false); return Task.CompletedTask; }
     }
 

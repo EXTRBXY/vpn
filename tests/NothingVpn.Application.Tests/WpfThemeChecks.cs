@@ -6,6 +6,8 @@ using System.Windows.Threading;
 using NothingVpn.Application.Models;
 using NothingVpn.Desktop.Wpf;
 using Color = System.Windows.Media.Color;
+using DataGrid = System.Windows.Controls.DataGrid;
+using DataGridCell = System.Windows.Controls.DataGridCell;
 using Border = System.Windows.Controls.Border;
 using ComboBox = System.Windows.Controls.ComboBox;
 using ListBox = System.Windows.Controls.ListBox;

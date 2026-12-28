@@ -29,7 +29,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, ISettingsFeedbac
         IRuleSetFileService ruleSetFiles,
         IAppDiscoveryPort appDiscovery,
         ISettingsService settingsService,
-        UpdateViewModel updates)
+        UpdateViewModel updates,
+        AppStateModel? initialState = null)
     {
         _controller = controller;
         _settingsService = settingsService;
@@ -39,7 +40,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, ISettingsFeedbac
         _saveCommand = new RelayCommand(Save, () => RuleSets.CanEditRuleSets);
         RuleSets.BusyChanged += (_, _) => _saveCommand.RaiseCanExecuteChanged();
         Updates = updates;
-        ApplyState(settingsService.GetState());
+        ApplyState(initialState ?? settingsService.GetState());
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

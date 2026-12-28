@@ -4,7 +4,16 @@ namespace NothingVpn.Desktop.Wpf;
 
 public partial class DiagnosticsView : System.Windows.Controls.UserControl
 {
-    public DiagnosticsView() => InitializeComponent();
+    public DiagnosticsView()
+    {
+        InitializeComponent();
+        IsVisibleChanged += (_, _) => (DataContext as DiagnosticsViewModel)?.SetVisible(IsVisible);
+        DataContextChanged += (_, e) =>
+        {
+            (e.OldValue as DiagnosticsViewModel)?.SetVisible(false);
+            (e.NewValue as DiagnosticsViewModel)?.SetVisible(IsVisible);
+        };
+    }
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {

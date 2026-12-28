@@ -1,0 +1,136 @@
+export global Colors {
+    in-out property <bool> dark;
+    out property <color> canvas: dark ? #1c282b : #f3f4f0;
+    out property <color> surface: dark ? #253337 : #fbfcf9;
+    out property <color> text: dark ? #dce8e7 : #2c4043;
+    out property <color> secondary: dark ? #a9bcbb : #586d6e;
+    out property <color> line: dark ? #344649 : #e3e8e4;
+    out property <color> hover: dark ? #314347 : #eaf0ec;
+    out property <color> active: dark ? #324a4d : #dfeae5;
+    out property <color> blue: dark ? #a6ccca : #456d70;
+    out property <color> green: dark ? #90cdb7 : #327863;
+}
+
+export component Icon inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    font-size: 17px;
+    color: Colors.secondary;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+    accessible-role: none;
+}
+
+export component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    out property <bool> hover: touch.has-hover && enabled;
+    out property <bool> down: touch.pressed && enabled;
+    callback clicked;
+    forward-focus: keyboard;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    @children
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    keyboard := FocusScope {
+        width: 0;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (!event.repeat) { root.clicked(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    if keyboard.has-focus && root.enabled: Rectangle {
+        border-width: 1.5px;
+        border-color: Colors.blue;
+        border-radius: root.border-radius;
+    }
+}
+
+export component Brand inherits HorizontalLayout {
+    spacing: 8px;
+    Rectangle {
+        width: 29px;
+        Rectangle {
+            width: 29px; height: 29px;
+            Rectangle {
+                x: 13px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
+                background: Colors.dark ? #f1c798 : #dc9366;
+            }
+            Path {
+                width: 29px; height: 29px; viewbox-width: 29; viewbox-height: 29;
+                fill: Colors.blue;
+                commands: "M0 16 Q4 15 8 8 Q10 5 12 9 Q17 17 21 15 Q26 13 29 15 Q25 15 22 18 Q18 21 13 17 Q8 13 0 16 Z M2 20 Q8 16 15 21 Q20 25 27 20 Q21 29 13 25 Q8 21 2 20 Z";
+            }
+        }
+    }
+    Text {
+        text: "Nothing VPN";
+        color: Colors.text;
+        font-size: 16px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component NavButton inherits Action {
+    in property <string> glyph;
+    in property <bool> selected;
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: selected || self.down ? Colors.active : self.hover ? Colors.hover : transparent;
+    Icon { text: root.glyph; color: root.selected ? Colors.blue : Colors.secondary; }
+}
+
+export component Panel inherits Rectangle {
+    background: Colors.surface;
+    border-radius: 19px;
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Colors.line;
+}
+
+export component Item inherits Action {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> value;
+    in property <bool> choice;
+    in property <bool> selected;
+    label: title + " " + value;
+    height: 56px;
+    border-radius: 13px;
+    background: self.down ? Colors.active : self.hover ? Colors.hover : transparent;
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 12px;
+        spacing: 11px;
+        Icon { text: root.glyph; width: 20px; color: Colors.blue; }
+        Text {
+            text: root.title; color: root.choice ? Colors.text : Colors.secondary;
+            vertical-alignment: center; overflow: elide;
+            wrap: root.choice ? word-wrap : no-wrap;
+            horizontal-stretch: root.value == "" ? 1 : 0;
+        }
+        Text {
+            text: root.value; color: Colors.text; font-weight: 600;
+            overflow: elide; horizontal-stretch: root.value == "" ? 0 : 1;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+        Icon {
+            width: 16px; font-size: root.choice ? 16px : 13px;
+            color: root.choice ? Colors.green : Colors.secondary;
+            text: root.choice ? (root.selected ? "\u{E73E}" : "") : (root.enabled ? "\u{E76C}" : "\u{E72E}");
+        }
+    }
+}

@@ -11,6 +11,28 @@ namespace NothingVpn.Application.Tests;
 public sealed class ServiceProtocolTests
 {
     [Fact]
+    public void StatusFrames_MatchSharedRustFixtures()
+    {
+        var frames = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Golden", "service-status-v5.json")))!;
+        ServiceMessage[] messages =
+        [
+            new() { Type = ServiceMessageTypes.GetStatus, Id = 7 },
+            ServiceMessage.ResultOf(7, EngineStatus.Stopped),
+            ServiceMessage.ResultOf(7, new EngineStatus { IsRunning = true, Mode = ConnectionMode.Tun, ProfileId = "sample" }),
+            new() { Type = ServiceMessageTypes.Status,
+                Status = new EngineStatus { IsRunning = true, Mode = ConnectionMode.TunApps, ProfileId = "sample" } }
+        ];
+        Assert.Equal(messages.Length, frames.Length);
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var body = Encoding.UTF8.GetBytes(frames[i].GetRawText());
+            Assert.Equal(body, ServiceFrameCodec.Encode(messages[i])[4..]);
+            Assert.Equal(messages[i].Type, ServiceFrameCodec.Decode(body).Type);
+        }
+    }
+
+    [Fact]
     public async Task Frame_RoundtripsMessage()
     {
         var message = new ServiceMessage

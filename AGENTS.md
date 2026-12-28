@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Nothing VPN — Windows-клиент VLESS на .NET 8: WPF-оболочка над `sing-box.exe`. Интерфейс передаёт типизированный
+Nothing VPN — Windows-клиент VLESS на .NET 10: WPF-оболочка над `sing-box.exe`. Интерфейс передаёт типизированный
 запрос службе Windows `NothingVpn`, которая строит JSON-конфиг sing-box и запускает его (для XHTTP и REALITY — ещё
 `xray.exe` как выход к серверу за локальным SOCKS5, ADR-0002); сам интерфейс управляет
 системным прокси WinINET и треем. Режимы: `proxy` (mixed-inbound + системный прокси), `tun` (весь трафик),
