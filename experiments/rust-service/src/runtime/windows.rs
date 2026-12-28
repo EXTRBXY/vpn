@@ -58,6 +58,9 @@ impl WindowsBackend {
 }
 impl Backend for WindowsBackend {
     type Child = WindowsProcess;
+    fn traffic_enabled(&self) -> bool {
+        true
+    }
     fn executable(&self, p: Program) -> io::Result<PathBuf> {
         let path = self.install_dir.join(match p {
             Program::SingBox => "sing-box.exe",
@@ -312,7 +315,7 @@ impl WindowsProcess {
 
 // Проверяем PID владельца именно IPv4 loopback listener, не любой открытый порт.
 // Размер снимка ограничен, учитываем рост таблицы между двумя вызовами IP Helper.
-fn listener_owner(pid: u32, port: u16) -> io::Result<bool> {
+fn listener_rows() -> io::Result<Vec<MIB_TCPROW_OWNER_PID>> {
     let mut size = 0u32;
     for _ in 0..3 {
         let first = unsafe {
@@ -357,7 +360,7 @@ fn listener_owner(pid: u32, port: u16) -> io::Result<bool> {
         if needed > size as usize || needed > bytes.len() * 4 {
             return Err(io::Error::other("Размер TCP"));
         }
-        let mut owned = false;
+        let mut rows = Vec::with_capacity(count);
         for i in 0..count {
             let ptr = unsafe {
                 bytes
@@ -366,24 +369,54 @@ fn listener_owner(pid: u32, port: u16) -> io::Result<bool> {
                     .add(offset + i * size_of::<MIB_TCPROW_OWNER_PID>())
             };
             let row = unsafe { ptr.cast::<MIB_TCPROW_OWNER_PID>().read_unaligned() };
-            if row.dwState == MIB_TCP_STATE_LISTEN as u32
-                && u16::from_be(row.dwLocalPort as u16) == port
-            {
-                match row.dwLocalAddr.to_ne_bytes() {
-                    [127, 0, 0, 1] if row.dwOwningPid == pid => owned = true,
-                    [127, 0, 0, 1] | [0, 0, 0, 0] => return Ok(false),
-                    _ => {}
-                }
+            if row.dwState == MIB_TCP_STATE_LISTEN as u32 {
+                rows.push(row);
             }
         }
-        return Ok(owned);
+        return Ok(rows);
     }
     Err(io::Error::other("Таблица TCP изменилась"))
+}
+
+fn rows_own_port(rows: &[MIB_TCPROW_OWNER_PID], pid: u32, port: u16) -> bool {
+    let mut owned = false;
+    for row in rows
+        .iter()
+        .filter(|row| u16::from_be(row.dwLocalPort as u16) == port)
+    {
+        match row.dwLocalAddr.to_ne_bytes() {
+            [127, 0, 0, 1] if row.dwOwningPid == pid => owned = true,
+            [127, 0, 0, 1] | [0, 0, 0, 0] => return false,
+            _ => {}
+        }
+    }
+    owned
+}
+fn listener_owner(pid: u32, port: u16) -> io::Result<bool> {
+    Ok(rows_own_port(&listener_rows()?, pid, port))
+}
+fn traffic_port(pid: u32, mixed: Option<u16>) -> io::Result<Option<u16>> {
+    let rows = listener_rows()?;
+    let mut candidates = rows
+        .iter()
+        .filter(|r| r.dwOwningPid == pid && r.dwLocalAddr.to_ne_bytes() == [127, 0, 0, 1])
+        .map(|r| u16::from_be(r.dwLocalPort as u16))
+        .filter(|p| *p != 0 && Some(*p) != mixed);
+    let Some(port) = candidates.next() else {
+        return Ok(None);
+    };
+    if candidates.next().is_some() || !rows_own_port(&rows, pid, port) {
+        return Ok(None);
+    }
+    Ok(Some(port))
 }
 
 impl ManagedProcess for WindowsProcess {
     fn owns_listener(&mut self, port: u16) -> io::Result<bool> {
         listener_owner(self.pid, port)
+    }
+    fn traffic_port(&mut self, mixed: Option<u16>) -> io::Result<Option<u16>> {
+        traffic_port(self.pid, mixed)
     }
     fn drain_logs(&mut self) -> Vec<LogLine> {
         self.logs
@@ -431,6 +464,152 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         assert!(listener_owner(std::process::id(), port).unwrap());
         assert!(!listener_owner(0, port).unwrap());
+    }
+    #[test]
+    fn loopback_conflict_is_never_owned() {
+        let row = |pid, addr: [u8; 4], port: u16| MIB_TCPROW_OWNER_PID {
+            dwState: MIB_TCP_STATE_LISTEN as u32,
+            dwLocalAddr: u32::from_ne_bytes(addr),
+            dwLocalPort: u16::to_be(port) as u32,
+            dwRemoteAddr: 0,
+            dwRemotePort: 0,
+            dwOwningPid: pid,
+        };
+        let own = row(42, [127, 0, 0, 1], 8080);
+        assert!(rows_own_port(&[own], 42, 8080));
+        assert!(!rows_own_port(&[own, row(7, [0, 0, 0, 0], 8080)], 42, 8080));
+        assert!(!rows_own_port(
+            &[own, row(7, [127, 0, 0, 1], 8080)],
+            42,
+            8080
+        ));
+    }
+    #[test]
+    #[ignore = "только изолированный GitHub runner с проверенным sing-box"]
+    fn real_singbox_traffic_smoke() {
+        use crate::runtime::traffic::{Capture, Endpoint};
+        use std::{
+            io::{Read, Write},
+            net::{TcpListener, TcpStream},
+        };
+        let binary =
+            PathBuf::from(std::env::var_os("NOTHINGVPN_TEST_SINGBOX").expect("verified sing-box"));
+        let test_dir =
+            std::env::temp_dir().join(format!("bridge-traffic-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir(&test_dir).unwrap();
+        struct Temp(PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Temp(test_dir.clone());
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        let target_port = target.local_addr().unwrap().port();
+        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mixed = proxy.local_addr().unwrap().port();
+        let endpoint = Endpoint::new();
+        let mut config = serde_json::json!({
+            "log":{"level":"warn"},
+            "inbounds":[{"type":"mixed","tag":"mixed","listen":"127.0.0.1","listen_port":mixed}],
+            "outbounds":[{"type":"direct","tag":"direct"}],
+            "route":{"final":"direct"}
+        });
+        endpoint.configure(&mut config);
+        let path = test_dir.join("probe.json");
+        fs::write(&path, serde_json::to_vec(&config).unwrap()).unwrap();
+        let args = [
+            std::ffi::OsString::from("run"),
+            "-c".into(),
+            path.as_os_str().to_owned(),
+        ];
+        drop(proxy);
+        let mut child = WindowsProcess::spawn(
+            &binary,
+            &args,
+            Program::SingBox,
+            Redactor::from_config(&config),
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let api = loop {
+            assert!(Instant::now() < deadline, "no unique REST listener");
+            assert!(child.exit_code().unwrap().is_none(), "sing-box exited");
+            if let Some(port) = child.traffic_port(Some(mixed)).unwrap() {
+                assert!(child.owns_listener(port).unwrap());
+                break port;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let mut unauthorized = TcpStream::connect(("127.0.0.1", api)).unwrap();
+        unauthorized
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        unauthorized
+            .write_all(b"GET /traffic HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+            .unwrap();
+        let mut response = String::new();
+        unauthorized.read_to_string(&mut response).unwrap();
+        assert!(
+            response.starts_with("HTTP/1.1 401"),
+            "unauthorized request did not fail"
+        );
+        let capture = Capture::start(&endpoint, api).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(7);
+        loop {
+            if let Some(samples) = capture.current() {
+                assert!(
+                    samples
+                        .iter()
+                        .all(|s| s.sent_bytes == 0 && s.received_bytes == 0)
+                );
+                break;
+            }
+            assert!(Instant::now() < deadline, "no idle telemetry");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = target.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(4)))
+                .unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                let mut one = [0];
+                socket.read_exact(&mut one).unwrap();
+                request.push(one[0]);
+                assert!(request.len() < 8192);
+            }
+            let size = 1024 * 1024;
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            socket.write_all(&vec![b'x'; size]).unwrap();
+        });
+        let mut user = TcpStream::connect(("127.0.0.1", mixed)).unwrap();
+        user.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        write!(user,"GET http://127.0.0.1:{target_port}/ HTTP/1.1\r\nHost: 127.0.0.1:{target_port}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut bytes = Vec::new();
+        user.read_to_end(&mut bytes).unwrap();
+        assert!(bytes.len() >= 1024 * 1024);
+        server.join().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        loop {
+            if let Some(samples) = capture.current() {
+                let down = samples.iter().map(|s| s.received_bytes).sum::<u64>();
+                let up = samples.iter().map(|s| s.sent_bytes).sum::<u64>();
+                if down >= 1024 * 1024 && up > 0 {
+                    break;
+                }
+            }
+            assert!(Instant::now() < deadline, "real traffic was not counted");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(capture);
+        child.stop(Duration::from_secs(5)).unwrap();
+        assert!(!listener_owner(child.pid, api).unwrap());
     }
     #[test]
     fn closing_last_job_handle_terminates_member() {

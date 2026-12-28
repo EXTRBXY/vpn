@@ -5,6 +5,7 @@ on:
     branches:
       - codex/rust-migration
       - codex/bridge-ui
+      - codex/bridge-telemetry
     paths:
       - 'experiments/**'
       - 'src/NothingVpn.Application/**'
@@ -73,6 +74,12 @@ jobs:
           rustup override set 1.101.0-x86_64-pc-windows-msvc
       - name: Verified runtime assets
         run: ./build/GetRuntimeAssets.ps1 -Destination artifacts/runtime
+      - name: Real sing-box loopback telemetry smoke
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        run: |
+          $env:NOTHINGVPN_TEST_SINGBOX = (Resolve-Path 'artifacts/runtime/sing-box.exe').Path
+          cargo test --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-service real_singbox_traffic_smoke -- --ignored --nocapture
       - name: Setup Inno Setup
         run: choco install innosetup --version=6.7.1 -y --no-progress
       - name: Default .NET build and installer

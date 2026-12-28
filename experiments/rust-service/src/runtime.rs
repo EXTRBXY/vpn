@@ -5,6 +5,7 @@ mod files;
 mod output;
 #[cfg(test)]
 mod tests;
+mod traffic;
 #[cfg(windows)]
 pub mod windows;
 
@@ -73,12 +74,19 @@ pub trait ManagedProcess {
     }
     fn exit_code(&mut self) -> io::Result<Option<u32>>;
     fn owns_listener(&mut self, port: u16) -> io::Result<bool>;
+    /// Доверенный единственный loopback listener ядра, за вычетом mixed-inbound.
+    fn traffic_port(&mut self, _mixed: Option<u16>) -> io::Result<Option<u16>> {
+        Ok(None)
+    }
     /// Успех означает, что весь Job/дерево завершилось. При ошибке handle остаётся у оркестратора.
     fn stop(&mut self, timeout: Duration) -> io::Result<()>;
 }
 
 pub trait Backend {
     type Child: ManagedProcess;
+    fn traffic_enabled(&self) -> bool {
+        false
+    }
     /// Только фиксированные имена в доверенном каталоге установки.
     fn executable(&self, program: Program) -> io::Result<PathBuf>;
     /// Дочерний процесс должен быть привязан к своей группе до выполнения кода.
@@ -106,6 +114,10 @@ struct Active<C> {
     check: Option<C>,
     requires_xray: bool,
     ready: bool,
+    telemetry: Option<traffic::Endpoint>,
+    capture: Option<traffic::Capture>,
+    next_capture: Instant,
+    mixed: Option<u16>,
 }
 
 impl<C> Active<C> {
@@ -179,7 +191,13 @@ impl<B: Backend> Runtime<B> {
         self.active
             .as_ref()
             .filter(|a| a.has_process())
-            .map(|a| a.status.clone())
+            .map(|a| {
+                let mut status = a.status.clone();
+                if a.ready {
+                    status.traffic = a.capture.as_ref().and_then(traffic::Capture::current);
+                }
+                status
+            })
             .unwrap_or_else(EngineStatus::stopped)
     }
 
@@ -240,8 +258,12 @@ impl<B: Backend> Runtime<B> {
             }),
             _ => None,
         };
-        let plan = config::generate(request, &session, upstream.as_ref())
+        let mut plan = config::generate(request, &session, upstream.as_ref())
             .map_err(|_| RuntimeError::InvalidRequest)?;
+        let telemetry = self.backend.traffic_enabled().then(traffic::Endpoint::new);
+        if let Some(endpoint) = telemetry.as_ref() {
+            endpoint.configure(&mut plan.sing_box);
+        }
         // Проверяем новый запрос/план до остановки текущего. При отказе остановки сохраняем старый.
         self.disconnect()?;
         self.logs.clear();
@@ -253,6 +275,7 @@ impl<B: Backend> Runtime<B> {
                 is_running: true,
                 mode,
                 profile_id: Some(profile_id),
+                traffic: None,
             },
             files,
             sing_box: None,
@@ -260,6 +283,10 @@ impl<B: Backend> Runtime<B> {
             check: None,
             requires_xray,
             ready: false,
+            telemetry,
+            capture: None,
+            next_capture: self.backend.now(),
+            mixed: (mode == Mode::Proxy).then_some(mixed_port as u16),
         });
         self.emit(Event::SessionStarting);
         let result = (|| {
@@ -407,6 +434,7 @@ impl<B: Backend> Runtime<B> {
             return Ok(EngineStatus::stopped());
         };
         active.ready = false;
+        active.capture.take();
         // Пробуем остановить оба движка даже при отказе одного. Не теряем handle и не удаляем конфиги.
         let a = stop_slot(&mut active.check, &mut self.logs);
         let b = stop_slot(&mut active.sing_box, &mut self.logs);
@@ -456,7 +484,32 @@ impl<B: Backend> Runtime<B> {
                 }
             }
         }
+        self.poll_traffic();
         Ok(self.status())
+    }
+    fn poll_traffic(&mut self) {
+        let now = self.backend.now();
+        let Some(active) = self.active.as_mut() else {
+            return;
+        };
+        if !active.ready
+            || active.telemetry.is_none()
+            || active.capture.as_ref().is_some_and(|c| !c.finished())
+            || now < active.next_capture
+        {
+            return;
+        }
+        active.capture.take();
+        active.next_capture = now + Duration::from_secs(3);
+        // Ошибка измерения не должна отменять подключение. Никаких внешних запросов.
+        if let Some(child) = active.sing_box.as_mut() {
+            if let Ok(Some(port)) = child.traffic_port(active.mixed) {
+                if child.owns_listener(port).unwrap_or(false) {
+                    active.capture =
+                        traffic::Capture::start(active.telemetry.as_ref().unwrap(), port);
+                }
+            }
+        }
     }
 }
 

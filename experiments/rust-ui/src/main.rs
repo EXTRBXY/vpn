@@ -18,6 +18,7 @@ mod service;
 mod simulation;
 mod startup;
 mod storage;
+mod telemetry;
 mod tray;
 mod updates;
 
@@ -26,6 +27,7 @@ slint::slint! {
     export { Options, Journal, Updates, RuleRow } from "panels.slint";
     export { Preview } from "preview.slint";
     export { Library, Entry, Quota } from "library.slint";
+    export { Telemetry, TrafficBar } from "telemetry.slint";
     export { FieldCheck } from "ui-checks.slint";
 }
 
@@ -101,6 +103,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if args.iter().any(|arg| arg == "--sample-library") {
             library::sample(&ui);
             sample_panels(&ui);
+            if ui.get_connected() {
+                telemetry::sample(&ui);
+            }
             if let Some(i) = args.iter().position(|v| v == "--section") {
                 let section = args
                     .get(i + 1)
@@ -117,7 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if args.iter().any(|arg| arg == "--medium") {
             slint::LogicalSize::new(410., 554.)
         } else {
-            slint::LogicalSize::new(960., 672.)
+            slint::LogicalSize::new(960., 800.)
         };
         ui.window().set_size(size);
         let frame = ui.window().take_snapshot()?;

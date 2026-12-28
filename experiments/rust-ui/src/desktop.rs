@@ -170,6 +170,7 @@ fn worker<E: Engine, P: Proxy>(
     rx: Receiver<Action>,
 ) {
     let mut last = None;
+    let mut last_traffic = None;
     let mut delay = Duration::ZERO;
     loop {
         let action = match rx.recv_timeout(delay) {
@@ -200,8 +201,25 @@ fn worker<E: Engine, P: Proxy>(
             None
         };
         delay = Duration::from_secs(if running || result.is_err() { 2 } else { 6 });
+        let traffic = if vpn.available {
+            vpn.status.as_ref().and_then(|s| s.traffic.clone())
+        } else {
+            None
+        };
+        if traffic != last_traffic {
+            last_traffic = traffic.clone();
+            if target
+                .upgrade_in_event_loop(move |ui| crate::telemetry::apply(&ui, traffic))
+                .is_err()
+            {
+                return;
+            }
+        }
         let key = (
-            vpn.status.clone(),
+            vpn.status.clone().map(|mut s| {
+                s.traffic = None;
+                s
+            }),
             vpn.available,
             if passive || result == Err(crate::connection::RECOVERY) {
                 result.err()

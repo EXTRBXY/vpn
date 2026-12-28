@@ -92,8 +92,9 @@ impl Hub {
     }
     fn publish_status(&self, status: EngineStatus) {
         let mut state = self.state.lock().unwrap();
-        if state.status != status {
-            state.status = status.clone();
+        let changed = !state.status.same_connection(&status);
+        state.status = status.clone();
+        if changed {
             let mut message = Message::new("status", None);
             message.status = Some(status);
             let _ = self.events.send(Arc::new(message));

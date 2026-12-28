@@ -1,0 +1,82 @@
+import { Colors, Action, Caption, Code, SectionTitle } from "controls.slint";
+
+export struct TrafficBar {
+    id: string,
+    time: string,
+    received: string,
+    sent: string,
+    received-height: float,
+    sent-height: float,
+}
+export global Telemetry {
+    in-out property <[TrafficBar]> samples;
+    in-out property <int> selected: -1;
+    in-out property <string> scale;
+}
+
+export component TrafficPanel inherits VerticalLayout {
+    in property <bool> online;
+    private property <int> count: Telemetry.samples.length;
+    private property <int> shown: Telemetry.selected >= 0 && Telemetry.selected < root.count ? Telemetry.selected : root.count - 1;
+    private property <color> received-color: Colors.blue;
+    private property <color> sent-color: Colors.secondary;
+    spacing: 6px;
+    SectionTitle { title:"ТРАФИК ЯДРА"; }
+    Caption { text:"Прямые и проксированные потоки"; height:18px; }
+    if !root.online || root.count==0: Caption {
+        text:root.online?"Измерения пока недоступны":"Измерения начнутся после подключения";
+        height:20px;
+    }
+    if root.online && root.count>0: VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            height:48px;spacing:12px;
+            VerticalLayout {
+                horizontal-stretch:1;spacing:2px;
+                Caption { text:"Приём"; color:root.received-color;height:16px; }
+                Text { text:Telemetry.samples[root.shown].received; color:Colors.text;font-size:20px;font-weight:700;vertical-alignment:center;overflow:elide; }
+            }
+            VerticalLayout {
+                horizontal-stretch:1;spacing:2px;
+                Caption { text:"Отправка";color:root.sent-color;height:16px; }
+                Text { text:Telemetry.samples[root.shown].sent; color:Colors.text;font-size:20px;font-weight:700;vertical-alignment:center;overflow:elide; }
+            }
+        }
+        HorizontalLayout {
+            height:18px;
+            Caption { text:Telemetry.selected>=0 ? Telemetry.samples[root.shown].time : "За последний интервал ≈1 с"; horizontal-stretch:1; }
+            if Telemetry.selected>=0:Action {
+                width:48px; label:"Вернуться к текущим данным";
+                Text { text:"Сейчас"; color:Colors.blue; font-size:11px; vertical-alignment:center; horizontal-alignment:right; }
+                clicked=>{Telemetry.selected=-1;}
+            }
+        }
+        if Telemetry.scale!="":Code { text:"Шкала: "+Telemetry.scale; height:16px; }
+        if Telemetry.scale!="":Rectangle {
+            height:64px;
+            HorizontalLayout {
+                spacing:2px;
+                // Пустые интервалы остаются пустыми, не рисуем искусственные нули.
+                if root.count<20:Rectangle { horizontal-stretch:20-root.count; }
+                for sample[i] in Telemetry.samples: Action {
+                    horizontal-stretch:1;
+                    label:sample.time + ", приём "+sample.received+", отправка "+sample.sent;
+                    background:Telemetry.selected==i?Colors.active:self.hover?Colors.hover:transparent;
+                    accessible-role:button;
+                    Rectangle {
+                        width:(parent.width - 3px)/2; x:1px;
+                        height:max(0px,min(parent.height,sample.received-height*parent.height));
+                        y:parent.height - self.height;background:root.received-color;
+                    }
+                    Rectangle {
+                        width:(parent.width - 3px)/2; x:parent.width - self.width - 1px;
+                        height:max(0px,min(parent.height,sample.sent-height*parent.height));
+                        y:parent.height - self.height;background:root.sent-color;
+                    }
+                    clicked=>{Telemetry.selected=Telemetry.selected==i?-1:i;}
+                }
+            }
+        }
+        Caption { text:Telemetry.scale==""?"Всё измеренное окно без обмена":"Окно: ≈\{root.count} с";height:17px; }
+    }
+}

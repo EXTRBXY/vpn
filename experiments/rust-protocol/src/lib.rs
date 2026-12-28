@@ -19,6 +19,16 @@ pub enum Mode {
     TunApps,
 }
 
+/// Дельта счётчика син-бокса за интервал его таймера (около секунды).
+/// Включает прямые и проксированные потоки, обработанные ядром; это не расход подписки.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficSample {
+    pub sent_bytes: u64,
+    pub received_bytes: u64,
+    pub observed_at_ms: u64,
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
@@ -27,15 +37,24 @@ pub struct EngineStatus {
     pub mode: Mode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<Vec<TrafficSample>>,
 }
 
 impl EngineStatus {
+    pub fn same_connection(&self, other: &Self) -> bool {
+        self.contract_version == other.contract_version
+            && self.is_running == other.is_running
+            && self.mode == other.mode
+            && self.profile_id == other.profile_id
+    }
     pub fn stopped() -> Self {
         Self {
             contract_version: CONTRACT_VERSION,
             is_running: false,
             mode: Mode::Proxy,
             profile_id: None,
+            traffic: None,
         }
     }
 }
@@ -305,5 +324,29 @@ mod tests {
                     assert!(Message::read(&mut frame.as_slice()).await.is_err());
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod traffic_compatibility_tests {
+    use super::*;
+    #[test]
+    fn legacy_status_missing_traffic_and_same_connection() {
+        let old = r#"{"contractVersion":5,"isRunning":true,"mode":"tun","profileId":"profile"}"#;
+        let old: EngineStatus = serde_json::from_str(old).unwrap();
+        assert!(old.traffic.is_none());
+        let serialized = serde_json::to_value(&old).unwrap();
+        assert!(serialized.get("traffic").is_none());
+        let mut current = old.clone();
+        current.traffic = Some(vec![TrafficSample {
+            sent_bytes: 0,
+            received_bytes: 122,
+            observed_at_ms: 1798467200000,
+        }]);
+        assert!(old.same_connection(&current));
+        let body = serde_json::to_value(current).unwrap();
+        assert_eq!(body["traffic"][0]["receivedBytes"], 122);
+        assert_eq!(body["contractVersion"], 5);
+        assert_eq!(body["profileId"], "profile");
     }
 }

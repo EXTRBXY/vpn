@@ -13,7 +13,8 @@ serde.workspace = true
 serde_json.workspace = true
 uuid = { version = "1", features = ["v4"] }
 nothing-vpn-protocol.workspace = true
-tokio = { workspace = true, features = ["sync", "macros"] }
+tokio = { workspace = true, features = ["sync", "macros", "net"] }
+reqwest = { version = "0.12", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 [dev-dependencies]

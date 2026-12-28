@@ -30,6 +30,7 @@ impl Redactor {
                                 | "id"
                                 | "username"
                                 | "password"
+                                | "secret"
                                 | "user"
                                 | "pass"
                                 | "publickey"

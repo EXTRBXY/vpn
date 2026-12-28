@@ -56,6 +56,7 @@ impl Engine for Fake {
                     is_running: true,
                     mode: request.mode,
                     profile_id: Some(request.profile.id),
+                    traffic: None,
                 };
             }
             Command::Disconnect => {
@@ -276,4 +277,25 @@ fn partial_header_has_bounded_read_but_idle_client_does_not() {
         tokio::time::advance(Duration::from_secs(31)).await;
         assert!(work.await.unwrap().is_err());
     });
+}
+
+#[test]
+fn traffic_refreshes_snapshot_without_status_event() {
+    let mut status = EngineStatus::stopped();
+    status.is_running = true;
+    let hub = Hub::new(status.clone());
+    let (_, mut receiver, _) = hub.subscribe();
+    status.traffic = Some(vec![nothing_vpn_protocol::TrafficSample {
+        sent_bytes: 12,
+        received_bytes: 34,
+        observed_at_ms: 1,
+    }]);
+    hub.publish_status(status.clone());
+    assert_eq!(hub.status().traffic, status.traffic);
+    assert!(matches!(
+        receiver.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    hub.publish_status(EngineStatus::stopped());
+    assert_eq!(receiver.try_recv().unwrap().kind, "status");
 }
