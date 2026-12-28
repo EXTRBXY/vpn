@@ -83,6 +83,11 @@ jobs:
         shell: pwsh
         run: |
           ./build/Build.ps1 -Target All -Implementation Rust -RuntimeAssetsDirectory artifacts/runtime -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: .NET and Rust encrypted storage and single-instance parity
+        shell: pwsh
+        env:
+          CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+        run: dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustStorageInterop=true -p:RustWindowInterop=true --filter "FullyQualifiedName~RustStorage_Exchanges|FullyQualifiedName~RustWindow_"
       - name: Isolated upgrade and rollback
         if: runner.environment == 'github-hosted'
         shell: pwsh

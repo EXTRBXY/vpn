@@ -79,7 +79,7 @@ impl<'a> Search<'a> {
             cancelled,
             seen: selected
                 .iter()
-                .filter_map(|s| normalize_app_path(s))
+                .filter_map(|s| existing_local_exe(s).or_else(|| normalize_app_path(s)))
                 .map(|p| p.to_lowercase())
                 .collect(),
             apps: Vec::new(),
@@ -91,18 +91,12 @@ impl<'a> Search<'a> {
     }
 
     fn add(&mut self, label: &str, path: &str) -> bool {
-        let Some(path) = normalize_app_path(path) else {
+        let Some(path) = existing_local_exe(path) else {
             return false;
         };
-        if !local(&path) || !program(Path::new(&path)) {
-            return false;
-        }
         let key = path.to_lowercase();
         if self.seen.contains(&key) {
             return true;
-        }
-        if !Path::new(&path).is_file() {
-            return false;
         }
         self.seen.insert(key);
         let name = if label.trim().is_empty() {
@@ -209,6 +203,23 @@ fn local(path: &str) -> bool {
         path.as_bytes(),
         [b'A'..=b'Z' | b'a'..=b'z', b':', b'\\' | b'/', ..]
     )
+}
+
+// Shell может вернуть путь с коротким 8.3-именем или через junction.
+// Для правил процесса и устранения дублей используем имя существующего файла;
+// префикс Win32 verbatim не нужен конфигурации sing-box. UNC и устройства не добавляем.
+fn existing_local_exe(input: &str) -> Option<String> {
+    let path = normalize_app_path(input)?;
+    if !local(&path) || !program(Path::new(&path)) || !Path::new(&path).is_file() {
+        return None;
+    }
+    let canonical = fs::canonicalize(&path).ok()?;
+    let canonical = canonical.to_str()?;
+    let canonical = canonical.strip_prefix(r"\\?\").unwrap_or(canonical);
+    if !local(canonical) || !program(Path::new(canonical)) {
+        return None;
+    }
+    Some(canonical.to_owned())
 }
 
 fn stem(path: &Path) -> &str {
@@ -363,11 +374,15 @@ mod tests {
         search.shortcuts(&root, 5);
         assert_eq!(search.apps.len(), 1);
         assert_eq!(search.apps[0].name, "Тест");
-        assert!(
-            search.apps[0]
-                .path
-                .eq_ignore_ascii_case(exe.to_str().unwrap())
-        );
+        let actual = &search.apps[0].path;
+        let expected = fs::canonicalize(&exe).unwrap();
+        assert_eq!(fs::canonicalize(actual).unwrap(), expected);
+        assert!(local(actual));
+        assert!(search.add("Same file", exe.to_str().unwrap()));
+        assert_eq!(search.apps.len(), 1);
+        let mut selected = Search::new(&[exe.to_str().unwrap().to_owned()], &cancel);
+        selected.shortcuts(&root, 5);
+        assert!(selected.apps.is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 }
