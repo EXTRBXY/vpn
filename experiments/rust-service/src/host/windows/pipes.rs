@@ -194,7 +194,24 @@ mod tests {
             }
             assert!(create(&name, TEST_SDDL, 2).is_err());
             drop(pipes);
-            assert!(create(&name, TEST_SDDL, 2).is_ok());
+            // IOCP can retain the final overlapped handle until cancellation completes.
+            // Keep the first-instance flag on every attempt; wait only for our test name to be released.
+            tokio::time::timeout(Duration::from_secs(3), async {
+                loop {
+                    match create(&name, TEST_SDDL, 2) {
+                        Ok(new_pipes) => {
+                            drop(new_pipes);
+                            break;
+                        }
+                        Err(e) if matches!(e.raw_os_error(), Some(5 | 231)) => {
+                            tokio::time::sleep(Duration::from_millis(20)).await
+                        }
+                        Err(e) => panic!("rebind: {e}"),
+                    }
+                }
+            })
+            .await
+            .expect("test pipe not released after closing instances");
         });
     }
 }
