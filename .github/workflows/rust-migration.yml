@@ -1,0 +1,48 @@
+name: Rust migration (Windows)
+
+on:
+  push:
+    branches:
+      - codex/rust-migration
+    paths:
+      - 'experiments/**'
+      - 'src/NothingVpn.Application/**'
+      - 'src/NothingVpn.Domain/**'
+      - 'src/NothingVpn.Infrastructure/**'
+      - 'tests/NothingVpn.Application.Tests/Golden/**'
+      - 'Directory.Build.props'
+      - '.github/workflows/rust-migration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+          rustup override set 1.101.0-x86_64-pc-windows-msvc
+          rustc --version
+          cargo --version
+      - name: Formatting
+        run: cargo fmt --manifest-path experiments/Cargo.toml --all --check
+      - name: Clippy
+        run: cargo clippy --manifest-path experiments/Cargo.toml --locked -p nothing-vpn-service -p nothing-vpn-domain -p nothing-vpn-protocol --all-targets -- -D warnings
+      - name: Rust service and Windows API tests
+        run: cargo test --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-service -p nothing-vpn-domain -p nothing-vpn-protocol
+      - name: .NET and Rust configuration parity
+        run: dotnet run --project experiments/rust-service/config-interop/ConfigInterop.csproj -c Release

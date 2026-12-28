@@ -268,3 +268,7 @@ fn frame_size_boundary_and_header_only_rejection() {
             assert_eq!(reply.id, None);
         });
 }
+
+pub(crate) fn connect_fixture_for_runtime() -> Value {
+    connect()
+}
