@@ -9,6 +9,11 @@ rule `action`).
 Тесты, фиксирующие форму конфигурации: `tests/NothingVpn.Application.Tests/SingBoxConfigGeneratorTests.cs`,
 `SecurityRegressionTests.cs`, `DomainPoliciesTests.cs`; выход через Xray — `XrayConfigGeneratorTests.cs`.
 
+В экспериментальной службе Rust этапа 4.2 [singbox.rs](../experiments/rust-service/src/config/singbox.rs)
+и [xray.rs](../experiments/rust-service/src/config/xray.rs) реализуют ту же форму конфигов. Исходный
+.NET-генератор остаётся эталоном и штатной реализацией. Rust-план пока чистый, без записи и запуска;
+[проверка пар](TESTING.md) структурно сравнивает JSON, включая порядок массивов.
+
 ## Жизненный цикл файла
 
 - Путь: `%LOCALAPPDATA%\NothingVpn.Tray\configs\{profileId}.{mode}.json`.

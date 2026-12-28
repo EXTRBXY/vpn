@@ -41,8 +41,11 @@ fn rejected(frame: &Value, code: &str) {
 fn validates_before_dispatch_and_normalizes_tun_apps() {
     let mut frame = connect();
     frame["request"]["mode"] = json!("tun_apps");
-    frame["request"]["tunAppProcessPaths"] =
-        json!([r"C:\Apps\sample.exe", r"C:\apps\SAMPLE.EXE", "bad.txt"]);
+    frame["request"]["tunAppProcessPaths"] = if cfg!(windows) {
+        json!([r"C:\Apps\sample.exe", r"C:\apps\SAMPLE.EXE", "bad.txt"])
+    } else {
+        json!(["/Apps/sample.exe", "/apps/SAMPLE.EXE", "bad.txt"])
+    };
     let reply = dispatch(&serde_json::to_vec(&frame).unwrap(), |command| {
         let Command::Connect { request: r, engine } = command else {
             panic!()

@@ -1,4 +1,5 @@
 //! Общие политики клиента и службы без доступа к хранилищу пользователя.
+pub mod routing;
 mod vless;
 use std::collections::HashSet;
 use std::path::Path;

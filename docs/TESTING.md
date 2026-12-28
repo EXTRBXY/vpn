@@ -38,6 +38,22 @@ Cargo запускает пример `interop` под тем же пользо�
 поля профиля, выбор движка, домены, TUN, DNS, правила, границы 8/16/24 МиБ и ошибки без секретов.
 Время Tokio в тесте зависшего чтения тела и записи ответа продвигается виртуально.
 
+[Тесты генератора Rust](../experiments/rust-service/src/config/tests.rs) сравнивают всю матрицу из 28
+golden-файлов .NET, проверяют SRS на известных компилированных образцах, имена rule-set и порядок
+правил, внешний SOCKS и XHTTP/XMUX. Отдельная консольная [межъязыковая проверка](../experiments/rust-service/config-interop/Program.cs)
+не требует WPF и запускается на Windows или Linux:
+
+```sh
+cargo test --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-service -p nothing-vpn-domain -p nothing-vpn-protocol
+dotnet run --project experiments/rust-service/config-interop/ConfigInterop.csproj -c Release
+```
+
+Она подключает исходные генераторы и политики .NET, сравнивает каждый JSON с результатом
+`config_interop` на 168 синтетических сценариях, включая все режимы, detour/strict, SRS, исключения,
+REALITY, WS, gRPC, XHTTP, XMUX и ECH/Encryption. На Linux стек Windows задаётся явно. Golden-файлы
+сохраняют проверку стека по умолчанию для Windows. Файлы создаются только во временном каталоге теста.
+Эти проверки не запускают движки и не являются приёмкой сетевого поведения.
+
 Два [теста канала окна](../experiments/rust-ui/WindowInteropTests.cs) соединяют WPF `SingleInstance`
 с Rust-модулем `instance.rs` в отдельном процессе. В обоих направлениях проверяются выбор основного
 экземпляра и передача UTF-8, включая пустой аргумент. У каждого теста свой мьютекс и канал с GUID.

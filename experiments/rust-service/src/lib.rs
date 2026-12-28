@@ -1,6 +1,7 @@
 //! Один запрос v5. Хост отвечает за ACL, открытие и закрытие канала.
 #[cfg(test)]
 mod command_tests;
+pub mod config;
 pub mod connect;
 use connect::{ConnectRequest, Engine};
 use nothing_vpn_protocol::{CONTRACT_VERSION, EngineStatus, Message, ServiceError, read_frame};
