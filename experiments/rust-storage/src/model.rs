@@ -1,5 +1,9 @@
 use indexmap::IndexMap;
-use serde::de::Error as _;
+use nothing_vpn_domain::{
+    DEFAULT_CONCURRENCY, DEFAULT_CONNECTIONS, DEFAULT_DOH_PATH, DEFAULT_INTERFACE, DEFAULT_MTU,
+    DEFAULT_REQUESTS, DEFAULT_REUSE, DEFAULT_SECONDS,
+};
+pub use nothing_vpn_domain::{XhttpExtra, Xmux};
 use serde::{Deserialize, Deserializer, Serialize};
 
 // Пропущенное поле получает Default модели. Неверное значение получает fallback политики.
@@ -129,15 +133,7 @@ impl Default for RuleSet {
 }
 
 pub(crate) const DEFAULT_OVERRIDE: &str = "localhost;127.*;10.*;192.168.*;172.16.*";
-pub(crate) const DEFAULT_INTERFACE: &str = "NothingVpn";
-pub(crate) const DEFAULT_DOH_PATH: &str = "/dns-query";
-pub(crate) const DEFAULT_MTU: i32 = 1500;
 pub(crate) const DEFAULT_INTERVAL: i32 = 24;
-pub(crate) const DEFAULT_CONCURRENCY: &str = "16-32";
-pub(crate) const DEFAULT_CONNECTIONS: &str = "0";
-pub(crate) const DEFAULT_REUSE: &str = "0";
-pub(crate) const DEFAULT_REQUESTS: &str = "600-900";
-pub(crate) const DEFAULT_SECONDS: &str = "1800-3000";
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -292,66 +288,4 @@ impl Profile {
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.as_str())
     }
-}
-
-fn range<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    match serde_json::Value::deserialize(d)? {
-        serde_json::Value::Null => Ok(None),
-        serde_json::Value::String(s) => Ok(Some(s)),
-        serde_json::Value::Number(n) if n.is_i64() => Ok(Some(n.to_string())),
-        _ => Err(D::Error::custom("Ожидалось число или диапазон")),
-    }
-}
-
-// Порядок свойств и заголовков входит в StableId.
-#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct XhttpExtra {
-    pub headers: Option<IndexMap<String, String>>,
-    #[serde(deserialize_with = "range")]
-    pub x_padding_bytes: Option<String>,
-    pub x_padding_obfs_mode: Option<bool>,
-    pub x_padding_key: Option<String>,
-    pub x_padding_header: Option<String>,
-    pub x_padding_placement: Option<String>,
-    pub x_padding_method: Option<String>,
-    #[serde(rename = "uplinkHTTPMethod")]
-    pub uplink_http_method: Option<String>,
-    #[serde(rename = "sessionIDPlacement")]
-    pub session_id_placement: Option<String>,
-    #[serde(rename = "sessionIDKey")]
-    pub session_id_key: Option<String>,
-    #[serde(rename = "sessionIDTable")]
-    pub session_id_table: Option<String>,
-    #[serde(rename = "sessionIDLength", deserialize_with = "range")]
-    pub session_id_length: Option<String>,
-    pub seq_placement: Option<String>,
-    pub seq_key: Option<String>,
-    pub uplink_data_placement: Option<String>,
-    pub uplink_data_key: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub uplink_chunk_size: Option<String>,
-    #[serde(rename = "noGRPCHeader")]
-    pub no_grpc_header: Option<bool>,
-    #[serde(deserialize_with = "range")]
-    pub sc_max_each_post_bytes: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub sc_min_posts_interval_ms: Option<String>,
-    pub xmux: Option<Xmux>,
-}
-
-#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Xmux {
-    #[serde(deserialize_with = "range")]
-    pub max_concurrency: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub max_connections: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub c_max_reuse_times: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub h_max_request_times: Option<String>,
-    #[serde(deserialize_with = "range")]
-    pub h_max_reusable_secs: Option<String>,
-    pub h_keep_alive_period: Option<i64>,
 }

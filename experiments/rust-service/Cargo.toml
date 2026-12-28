@@ -5,5 +5,13 @@ edition = "2024"
 publish = false
 
 [dependencies]
+nothing-vpn-domain.workspace = true
+base64 = "0.23"
+serde.workspace = true
+serde_json.workspace = true
+uuid = "1"
 nothing-vpn-protocol.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

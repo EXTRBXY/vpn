@@ -127,23 +127,32 @@ impl<T: Serialize> Command<'_, T> {
     }
 }
 
+/// Общая граница кадра для клиента и службы. По ADR-0001 таймер запускается
+/// после полного заголовка, чтобы сохранить простаивающую подписку.
+pub async fn read_frame(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Option<Vec<u8>>> {
+    let mut header = [0; 4];
+    if stream.read(&mut header[..1]).await? == 0 {
+        return Ok(None);
+    }
+    stream.read_exact(&mut header[1..]).await?;
+    let size = u32::from_le_bytes(header);
+    if !(1..=MAX_FRAME_BYTES).contains(&size) {
+        return Err(invalid_frame());
+    }
+    let mut body = vec![0; size as usize];
+    timeout(BODY_TIMEOUT, stream.read_exact(&mut body)).await??;
+    // Serde допускает для структуры позиционный массив. В канале разрешён только объект.
+    if body.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
+        return Err(invalid_frame());
+    }
+    Ok(Some(body))
+}
+
 impl Message {
     pub async fn read(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Option<Self>> {
-        let mut header = [0; 4];
-        if stream.read(&mut header[..1]).await? == 0 {
+        let Some(body) = read_frame(stream).await? else {
             return Ok(None);
-        }
-        stream.read_exact(&mut header[1..]).await?;
-        let size = u32::from_le_bytes(header);
-        if !(1..=MAX_FRAME_BYTES).contains(&size) {
-            return Err(invalid_frame());
-        }
-        let mut body = vec![0; size as usize];
-        timeout(BODY_TIMEOUT, stream.read_exact(&mut body)).await??;
-        // Serde допускает для структуры позиционный массив. В канале разрешён только объект.
-        if body.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
-            return Err(invalid_frame());
-        }
+        };
         let message: Self = serde_json::from_slice(&body).map_err(|_| invalid_frame())?;
         if message.kind.trim().is_empty() {
             return Err(invalid_frame());

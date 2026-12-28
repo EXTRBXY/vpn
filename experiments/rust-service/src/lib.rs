@@ -1,5 +1,10 @@
-//! Обработчик запроса состояния. Хост отвечает за ACL, открытие и закрытие канала.
-use nothing_vpn_protocol::{CONTRACT_VERSION, EngineStatus, Message, ServiceError};
+//! Один запрос v5. Хост отвечает за ACL, открытие и закрытие канала.
+#[cfg(test)]
+mod command_tests;
+pub mod connect;
+use connect::{ConnectRequest, Engine};
+use nothing_vpn_protocol::{CONTRACT_VERSION, EngineStatus, Message, ServiceError, read_frame};
+use serde::Deserialize;
 use std::io;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -7,28 +12,130 @@ use tokio::time::timeout;
 
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Обслуживает один запрос без запуска движков. Состояние запрашивается у ядра только после проверки команды.
+pub enum Command {
+    GetStatus,
+    Disconnect,
+    Connect {
+        request: Box<ConnectRequest>,
+        engine: Engine,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Header {
+    contract_version: i32,
+    #[serde(rename = "type")]
+    kind: String,
+    id: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Envelope {
+    #[serde(rename = "contractVersion")]
+    _version: i32,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(rename = "id")]
+    _id: i64,
+    request: Option<Box<ConnectRequest>>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Rejection {
+    Version,
+    Protocol,
+    Failed,
+}
+
+impl Rejection {
+    fn reply(self, id: Option<i64>) -> Message {
+        let (code, message) = match self {
+            Self::Version => (
+                "version",
+                "Версия протокола не совпадает. Обновите приложение.",
+            ),
+            Self::Protocol => ("protocol", "Некорректная команда службы."),
+            Self::Failed => (
+                "failed",
+                "Не удалось выполнить команду. Проверьте параметры подключения.",
+            ),
+        };
+        error(id, code, message)
+    }
+}
+
+fn decode(body: &[u8]) -> Result<Command, Rejection> {
+    let message: Envelope = serde_json::from_slice(body).map_err(|_| Rejection::Protocol)?;
+    match (message.kind.as_str(), message.request) {
+        ("getStatus", None) => Ok(Command::GetStatus),
+        ("disconnect", None) => Ok(Command::Disconnect),
+        ("connect", Some(mut request)) => {
+            if request.contract_version != CONTRACT_VERSION {
+                return Err(Rejection::Version);
+            }
+            let engine = request.validate().ok_or(Rejection::Failed)?;
+            Ok(Command::Connect { request, engine })
+        }
+        _ => Err(Rejection::Protocol),
+    }
+}
+
+/// Сначала проверяем стабильный конверт. Даже если будущая версия поменяет тело connect,
+/// клиент должен получить код version и свой id. Ошибки разбора не содержат полей профиля.
+fn dispatch(
+    body: &[u8],
+    execute: impl FnOnce(Command) -> Result<EngineStatus, Rejection>,
+) -> Message {
+    let Ok(header) = serde_json::from_slice::<Header>(body) else {
+        return Rejection::Protocol.reply(None);
+    };
+    if header.kind.trim().is_empty() {
+        return Rejection::Protocol.reply(None);
+    }
+    if header.contract_version != CONTRACT_VERSION {
+        return Rejection::Version.reply(header.id);
+    }
+    match decode(body).and_then(execute) {
+        Ok(status) => {
+            let mut reply = Message::new("result", header.id);
+            reply.status = Some(status);
+            reply
+        }
+        Err(e) => e.reply(header.id),
+    }
+}
+
+pub async fn serve_one(
+    stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    execute: impl FnOnce(Command) -> Result<EngineStatus, Rejection>,
+) -> io::Result<()> {
+    let reply = match read_frame(stream).await {
+        Ok(None) => return Ok(()),
+        Ok(Some(body)) => dispatch(&body, execute),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof | io::ErrorKind::TimedOut
+            ) =>
+        {
+            Rejection::Protocol.reply(None)
+        }
+        Err(e) => return Err(e),
+    };
+    timeout(WRITE_TIMEOUT, reply.write(stream)).await?
+}
+
 pub async fn serve_status(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     get_status: impl FnOnce() -> EngineStatus,
 ) -> io::Result<()> {
-    let Some(request) = Message::read(stream).await? else {
-        return Ok(());
-    };
-    let reply = if request.contract_version != CONTRACT_VERSION {
-        error(
-            request.id,
-            "version",
-            "Версия протокола не совпадает. Обновите приложение.",
-        )
-    } else if request.kind != "getStatus" || request.error.is_some() || request.status.is_some() {
-        error(request.id, "protocol", "Ожидается запрос состояния.")
-    } else {
-        let mut reply = Message::new("result", request.id);
-        reply.status = Some(get_status());
-        reply
-    };
-    timeout(WRITE_TIMEOUT, reply.write(stream)).await?
+    serve_one(stream, |command| match command {
+        Command::GetStatus => Ok(get_status()),
+        _ => Err(Rejection::Protocol),
+    })
+    .await
 }
 
 fn error(id: Option<i64>, code: &str, message: &str) -> Message {

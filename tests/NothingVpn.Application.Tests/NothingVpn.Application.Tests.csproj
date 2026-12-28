@@ -31,6 +31,8 @@
              Condition="'$(RustStorageInterop)' == 'true'" />
     <Compile Include="..\..\experiments\rust-ui\WindowInteropTests.cs"
              Condition="'$(RustWindowInterop)' == 'true'" />
+    <Compile Include="..\..\experiments\rust-service\ServiceInteropTests.cs"
+             Condition="'$(RustServiceInterop)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

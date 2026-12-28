@@ -18,6 +18,7 @@ Rust проверяется [отдельно](../experiments/rust-ui/README.md)
 ```powershell
 dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustStorageInterop=true --filter "FullyQualifiedName~RustStorage_Exchanges"
 dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustWindowInterop=true --filter "FullyQualifiedName~RustWindow_"
+dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustServiceInterop=true --filter "FullyQualifiedName~RustService_"
 ```
 
 Тест хранилища создаёт образцы всех полей в `%TEMP%\NothingVpn.Tests\<guid>\NothingVpn.Tray` штатными портами .NET.
@@ -26,6 +27,16 @@ Cargo запускает пример `interop` под тем же пользо�
 расшифровывает файлы и резервные копии и повторно читает через порты. Тот же тест передаёт
 семь кадров подключения Rust в `ServiceFrameCodec.ReadAsync`, сравнивает каждый запрос с
 `EngineRequestMapper.CreateRequest`, включая байты включённых правил, и проверяет кадр отключения.
+
+В [обратном направлении](../experiments/rust-service/ServiceInteropTests.cs) .NET формирует кадры
+через `EngineRequestMapper` и `ServiceFrameCodec`. Пример `service_interop` принимает их через stdin,
+передаёт в `serve_one` и возвращает ответы через stdout. Проверяются три режима с XHTTP, IDN,
+байты правила, отключение и отказ при неверном UUID. Состояние возвращает тестовый обработчик.
+Ни канал установленной службы, ни движки не используются.
+
+[Тесты команд](../experiments/rust-service/src/command_tests.rs) проверяют обе версии в запросе,
+поля профиля, выбор движка, домены, TUN, DNS, правила, границы 8/16/24 МиБ и ошибки без секретов.
+Время Tokio в тесте зависшего чтения тела и записи ответа продвигается виртуально.
 
 Два [теста канала окна](../experiments/rust-ui/WindowInteropTests.cs) соединяют WPF `SingleInstance`
 с Rust-модулем `instance.rs` в отдельном процессе. В обоих направлениях проверяются выбор основного

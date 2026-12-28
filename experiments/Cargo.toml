@@ -1,8 +1,9 @@
 [workspace]
-members = ["rust-ui", "rust-protocol", "rust-service", "rust-storage"]
+members = ["rust-domain", "rust-ui", "rust-protocol", "rust-service", "rust-storage"]
 resolver = "3"
 
 [workspace.dependencies]
+nothing-vpn-domain = { path = "rust-domain" }
 nothing-vpn-protocol = { path = "rust-protocol" }
 nothing-vpn-storage = { path = "rust-storage" }
 serde = { version = "1", features = ["derive"] }

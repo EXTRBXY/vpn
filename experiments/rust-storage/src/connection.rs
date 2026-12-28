@@ -1,11 +1,9 @@
 use crate::{Error, Result, STATE, Store, file, model::*};
 use base64::{Engine as _, prelude::BASE64_STANDARD};
+use nothing_vpn_domain::{SINGLE_LIMIT, TOTAL_LIMIT, valid_rule_name};
 use nothing_vpn_protocol::CONTRACT_VERSION;
 use serde::Serialize;
 use std::{collections::HashSet, fs::File, io::Read, path::Path};
-
-const SINGLE_LIMIT: usize = 8 * 1024 * 1024;
-const TOTAL_LIMIT: usize = 16 * 1024 * 1024;
 
 // Явный список полей EngineRequestMapper. Не отправляем службе названия, подписки и extraQuery.
 #[derive(Serialize)]
@@ -100,13 +98,7 @@ fn rules<'a>(root: &Path, entries: &'a [RuleSet]) -> Result<Vec<WireRule<'a>>> {
     for r in entries.iter().filter(|r| r.enabled) {
         let name = r.file_name.as_str();
         let tag = r.tag.trim();
-        if tag.is_empty()
-            || !tags.insert(tag.to_uppercase())
-            || name.trim() != name
-            || name.contains("..")
-            || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0'])
-            || !name.to_ascii_lowercase().ends_with(".srs")
-        {
+        if tag.is_empty() || !tags.insert(tag.to_uppercase()) || !valid_rule_name(name) {
             return Err(Error::Invalid("Проверьте имена и теги включённых правил."));
         }
         let missing = Error::Invalid("Не удалось прочитать файл правил .srs.");

@@ -2602,6 +2602,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nothing-vpn-domain"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "idna",
+ "indexmap",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nothing-vpn-preview"
 version = "0.0.0"
 dependencies = [
@@ -2637,8 +2648,13 @@ dependencies = [
 name = "nothing-vpn-service"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
+ "nothing-vpn-domain",
  "nothing-vpn-protocol",
+ "serde",
+ "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -2647,8 +2663,8 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
- "idna",
  "indexmap",
+ "nothing-vpn-domain",
  "nothing-vpn-protocol",
  "percent-encoding",
  "reqwest",

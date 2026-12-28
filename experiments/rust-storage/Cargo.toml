@@ -9,7 +9,7 @@ nothing-vpn-protocol.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-idna = "1"
+nothing-vpn-domain.workspace = true
 indexmap = { version = "2", features = ["serde"] }
 base64 = "0.23"
 url = "2.5"

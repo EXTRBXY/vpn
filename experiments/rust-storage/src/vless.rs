@@ -1,6 +1,6 @@
-use crate::{Engine, Error, Profile, Result, XhttpExtra, XhttpMode, Xmux, settings::valid_range};
-use base64::{Engine as _, prelude::*};
+use crate::{Engine, Error, Profile, Result, XhttpExtra, XhttpMode, Xmux};
 use indexmap::IndexMap;
+use nothing_vpn_domain::{usable_ech, valid_security, valid_xhttp};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde_json::Value;
 use url::Url;
@@ -152,7 +152,13 @@ impl Profile {
                 *field = Some(padding);
             }
             profile.xhttp_extra = extra;
-            validate_xhttp(&profile)?;
+            if !valid_xhttp(
+                profile.xhttp_host.as_deref(),
+                profile.xhttp_path.as_deref(),
+                profile.xhttp_extra.as_ref(),
+            ) {
+                return Err(EXTRA);
+            }
         } else {
             profile.ws_path = take("path");
             profile.ws_host = take("host");
@@ -174,41 +180,8 @@ impl Profile {
         {
             return Err(Error::Invalid("Для REALITY укажите pbk, sid и sni."));
         }
-        if self.encryption != "none" {
-            let mut parts = self.encryption.split('.');
-            if self.encryption.len() > 65536
-                || parts.next() != Some("mlkem768x25519plus")
-                || !matches!(parts.next(), Some("native" | "xorpub" | "random"))
-                || !matches!(parts.next(), Some("0rtt" | "1rtt"))
-            {
-                return Err(SECURITY);
-            }
-            let mut key = false;
-            for part in parts {
-                if !key
-                    && part.len() < 20
-                    && part
-                        .split('-')
-                        .all(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-                {
-                    continue;
-                }
-                if !matches!(
-                    BASE64_URL_SAFE_NO_PAD.decode(part).ok().map(|b| b.len()),
-                    Some(32 | 1184)
-                ) {
-                    return Err(SECURITY);
-                }
-                key = true;
-            }
-            if !key {
-                return Err(SECURITY);
-            }
-        }
-        if let Some(ech) = self.query("ech").filter(|s| !s.is_empty()) {
-            if self.security != "tls" || ech.len() > 90000 || BASE64_STANDARD.decode(ech).is_err() {
-                return Err(SECURITY);
-            }
+        if !valid_security(&self.encryption, self.query("ech"), &self.security) {
+            return Err(SECURITY);
         }
         Ok(())
     }
@@ -355,123 +328,4 @@ fn parse_extra(raw: Option<String>) -> Result<(Option<XhttpExtra>, Option<XhttpM
         serde_json::to_value(XhttpExtra::default()).map_err(|_| EXTRA)?,
     )?;
     Ok((Some(serde_json::from_value(json).map_err(|_| EXTRA)?), mode))
-}
-
-fn validate_xhttp(p: &Profile) -> Result<()> {
-    let check_text = |s: &str| s.encode_utf16().count() <= 1024 && !s.chars().any(char::is_control);
-    if [&p.xhttp_host, &p.xhttp_path]
-        .into_iter()
-        .flatten()
-        .any(|s| !check_text(s))
-    {
-        return Err(EXTRA);
-    }
-    let Some(x) = &p.xhttp_extra else {
-        return Ok(());
-    };
-    if let Some(headers) = &x.headers {
-        if headers.len() > 32
-            || headers.iter().any(|(k, v)| {
-                k.is_empty()
-                    || k.eq_ignore_ascii_case("host")
-                    || !k
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+.^_\x60|~-".contains(&c))
-                    || !check_text(v)
-            })
-        {
-            return Err(EXTRA);
-        }
-    }
-    if [
-        &x.x_padding_key,
-        &x.x_padding_header,
-        &x.x_padding_placement,
-        &x.x_padding_method,
-        &x.uplink_http_method,
-        &x.session_id_placement,
-        &x.session_id_key,
-        &x.session_id_table,
-        &x.seq_placement,
-        &x.seq_key,
-        &x.uplink_data_placement,
-        &x.uplink_data_key,
-    ]
-    .into_iter()
-    .flatten()
-    .any(|v| !check_text(v))
-    {
-        return Err(EXTRA);
-    }
-    let empty = Xmux::default();
-    let m = x.xmux.as_ref().unwrap_or(&empty);
-    if [
-        &x.x_padding_bytes,
-        &x.session_id_length,
-        &x.uplink_chunk_size,
-        &x.sc_max_each_post_bytes,
-        &x.sc_min_posts_interval_ms,
-        &m.max_concurrency,
-        &m.max_connections,
-        &m.c_max_reuse_times,
-        &m.h_max_request_times,
-        &m.h_max_reusable_secs,
-    ]
-    .into_iter()
-    .flatten()
-    .any(|s| !valid_range(s))
-    {
-        return Err(EXTRA);
-    }
-    if [&m.max_concurrency, &m.max_connections]
-        .iter()
-        .all(|s| s.as_deref().is_some_and(|v| !matches!(v, "0" | "0-0")))
-    {
-        return Err(EXTRA);
-    }
-    Ok(())
-}
-
-// Совпадает с VlessSecurityPolicy.HasPublicName для конфигураций ECH, принимаемых Xray.
-fn usable_ech(text: &str) -> bool {
-    fn number(b: &mut &[u8]) -> Option<usize> {
-        Some(u16::from_be_bytes(b.split_off(..2)?.try_into().ok()?) as usize)
-    }
-    fn block<'a>(b: &mut &'a [u8]) -> Option<&'a [u8]> {
-        let n = number(b)?;
-        b.split_off(..n)
-    }
-    fn public_name(mut b: &[u8]) -> Option<bool> {
-        b.split_off(..3)?;
-        if block(&mut b)?.is_empty() {
-            return Some(false);
-        }
-        let suites = block(&mut b)?;
-        if suites.len() < 4 || suites.len() % 4 != 0 {
-            return Some(false);
-        }
-        b.split_off_first()?;
-        let n = *b.split_off_first()? as usize;
-        b.split_off(..n)?;
-        block(&mut b)?;
-        Some(n > 0 && b.is_empty())
-    }
-    let Ok(bytes) = BASE64_STANDARD.decode(text) else {
-        return false;
-    };
-    let mut b = bytes.as_slice();
-    if number(&mut b) != Some(b.len()) {
-        return false;
-    }
-    let mut found = false;
-    while !b.is_empty() {
-        let Some(version) = number(&mut b) else {
-            return false;
-        };
-        let Some(body) = block(&mut b) else {
-            return false;
-        };
-        found |= version == 0xfe0d && public_name(body) == Some(true);
-    }
-    found
 }

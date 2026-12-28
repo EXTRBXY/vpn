@@ -1,12 +1,13 @@
 # Переход Nothing VPN на Rust и Slint
 
-**28 декабря 2026 · этап 3 из 5 · ветка `codex/rust-migration`**
-Исходная точка `976f9a0`, этап 3.1 и первые задачи 3.2 реализованы в `76023de`. Версия продукта остаётся 0.8.6.
+**28 декабря 2026 · приёмка 3.2 и разработка службы на этапе 4 · ветка `codex/rust-migration`**
+Исходная точка `976f9a0`, этап 3.1 и первые задачи 3.2 реализованы в `76023de`.
+Этап 4.1 выполняется поверх `b1e1b9c`. Версия продукта остаётся 0.8.6.
 [ADR-0003](adr/0003-rust-migration.md) фиксирует решение, этот документ — ход работ и следующие задачи.
 
-**Ближайшая задача — приёмка на этапе 3.2.** Проверить клиент с действующей службой на тестовом ПК.
+**Следующий шаг в коде — 4.2, генерация конфигураций.** Ручная приёмка 3.2 остаётся открытой.
 Клиент Slint уже умеет управлять VPN через штатную службу .NET 10 по контракту v5.
-Служба Rust пока обрабатывает один запрос статуса в тестах. Установщик по-прежнему поставляет WPF и службу .NET.
+Библиотека Rust проверяет команды v5 в тестах. Установщик по-прежнему поставляет WPF и службу .NET.
 
 ## Как продолжить на другом ПК
 
@@ -28,8 +29,8 @@ git log -2 --oneline
 
 > Продолжаем Nothing VPN в ветке codex/rust-migration. Прочитай AGENTS.md, раздел 1 docs/REFACTORING.md,
 > docs/RUST-MIGRATION.md и ADR-0003. Сверь Git и текущий код со списком незавершённых задач.
-> На этапе 3.2 архив и поиск установленных программ уже реализованы в Slint.
-> Проверь клиент по плану приёмки. Отдельно запиши результаты автоматических и ручных проверок.
+> На этапе 4.1 реализованы чтение и проверка запросов службы. Продолжи с генераторов на этапе 4.2.
+> Приёмку 3.2 и полировку интерфейса веди отдельно. Не прерывай действующее подключение.
 > Не устанавливай клиент и не регистрируй службу.
 > Обнови эту точку продолжения по результатам работы.
 
@@ -55,6 +56,7 @@ cargo test --manifest-path .\experiments\Cargo.toml --workspace --release --lock
 cargo build --manifest-path .\experiments\Cargo.toml --release --locked -p nothing-vpn-preview
 dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustStorageInterop=true --filter "FullyQualifiedName~RustStorage_Exchanges"
 dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustWindowInterop=true --filter "FullyQualifiedName~RustWindow_"
+dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustServiceInterop=true --filter "FullyQualifiedName~RustService_"
 ```
 
 Проверку WPF выполняйте при закрытых клиентах. Она использует общий мьютекс и по умолчанию обращается
@@ -104,7 +106,7 @@ cargo run --manifest-path .\experiments\Cargo.toml --release --locked -p nothing
 | Область | Реализация и границы |
 | --- | --- |
 | Исходная сборка | Решение, сборка и CI переведены на .NET 10. В WPF отложено создание [страниц](../src/NothingVpn.Desktop.Wpf/Platform/DeferredPage.cs), загрузка данных совмещена с созданием окна. WPF остаётся эталоном поведения. |
-| 1. Протокол | [rust-protocol](../experiments/rust-protocol/src/lib.rs) реализует кадры v5, статус, команды и события. [Клиент канала](../experiments/rust-ui/src/service.rs) проверяет сервер до отправки первого байта. [rust-service](../experiments/rust-service/src/lib.rs) содержит только `serve_status` над потоком байтов. |
+| 1. Протокол | [rust-protocol](../experiments/rust-protocol/src/lib.rs) реализует кадры v5, статус, команды и события. [Клиент канала](../experiments/rust-ui/src/service.rs) проверяет сервер до отправки первого байта. |
 | 2. Данные | [rust-storage](../experiments/rust-storage/src/lib.rs) поддерживает `profiles.json`, `subscriptions.json` и `state.json` в `%LOCALAPPDATA%\NothingVpn.Tray`, DPAPI CurrentUser, формат NV1, резервные копии, нормализацию и откат. Сохранение настроек сохраняет актуальные поля активной сессии. |
 | 2. Профили | [VLESS](../experiments/rust-storage/src/vless.rs), [управление](../experiments/rust-storage/src/management.rs) и [подписки](../experiments/rust-storage/src/subscriptions.rs) поддерживают пакетный импорт, StableId, дедупликацию, выбор движка, редактирование, удаление, ручное и плановое обновление HTTPS, отмену и синхронизацию источников. |
 | 3. VPN | [Формирование запроса](../experiments/rust-storage/src/connection.rs), [обработка команд](../experiments/rust-ui/src/desktop.rs) и [сессия](../experiments/rust-ui/src/connection.rs) обслуживают `proxy`, `tun` и `tun_apps` через .NET. Движки запускает служба. |
@@ -112,12 +114,23 @@ cargo run --manifest-path .\experiments\Cargo.toml --release --locked -p nothing
 | 3. Настройки | [Панели](../experiments/rust-ui/src/panels.slint) и [проверка черновика](../experiments/rust-storage/src/preferences.rs) охватывают приложение, DNS, прокси, TUN, программы, исключения, встроенные и локальные правила, Xray/XMUX и обновления. Есть общее сохранение и отмена. |
 | 3. Журнал | [journal.rs](../experiments/rust-ui/src/journal.rs) объединяет события клиента и службы через отдельный проверенный канал, обрабатывает историю и очистку, маскирует чувствительные данные. Есть фильтр, поиск, копирование, экспорт TXT и фоновый архив по выбору пользователя. |
 | 3. Обновления | [updates.rs](../experiments/rust-ui/src/updates.rs) проверяет релизы при запуске и затем по расписанию. [installer.rs](../experiments/rust-ui/src/installer.rs) проверяет источник и SHA-256 при наличии, защищает подготовленный файл, запрещает запуск из повышенного клиента. Загрузка и установка требуют действий пользователя. |
+| 4.1. Команды службы | [rust-service](../experiments/rust-service/src/lib.rs) проверяет одну команду за вызов `serve_one`. [rust-domain](../experiments/rust-domain/src/lib.rs) содержит общие с клиентом политики сети и профиля. |
 
 **Важно для обновлений** — `NothingVpnSetup.exe` сейчас обновляет WPF и службу .NET. Самостоятельная
 сборка Slint обновляется пересборкой из Git. Последовательность выхода и запуска установщика описана в
 [UPDATE-HANDOFF](UPDATE-HANDOFF.md).
 
 ## Результаты проверок
+
+На этапе 4.1 прошли 73 теста Rust в Release с `--locked`, включая 10 тестов обработчика службы.
+Сборка .NET завершилась без предупреждений. Во время параллельной компиляции Rust один раз
+истёк тайм-аут `ChildProcessTests.RunAsync_DrainsStdoutAndStderrWithoutDeadlock`. При отдельном
+повторе прошли и этот тест, и весь набор из 718 тестов .NET без изменения тайм-аута.
+Штатный smoke-тест WPF с общим мьютексом не запускался из-за открытого клиента.
+Прошли сборка Slint, оба smoke-теста и четыре межъязыковых теста. Проверка Clippy с
+`-D warnings` прошла для пакетов протокола, общих политик и службы.
+Новый [тест .NET → Rust](../experiments/rust-service/ServiceInteropTests.cs) проверяет
+три режима, отключение и ошибку неверного UUID на синтетических кадрах.
 
 После переноса архива и поиска приложений на этапе 3.2 прошли 66 тестов Rust в Release,
 718 тестов .NET и три межъязыковых теста. Проверены сборка Slint, оба варианта smoke-теста,
@@ -219,13 +232,17 @@ sing-box и Xray. Каждый клиент запускали отдельно.
 
 ### 4. Служба Windows на Rust
 
-1. **Контракт и валидация.** Добавить серверный разбор типизированного `connect`. Сейчас `Command`
-   сериализует запрос, а `Message` не читает его тело в модель подключения. Сопоставить со
-   [схемой .NET](../src/NothingVpn.Application/Engine/EngineConnectRequest.cs) и
-   [проверками ядра](../src/NothingVpn.Application/Engine/SingBoxVpnEngine.cs). Служба не доверяет UI,
-   не читает пользовательское хранилище и не принимает готовый JSON ядра или пути записи.
-   Проверить корректные и отклоняемые кадры, версию, тайм-ауты, лимит кадра 24 МиБ,
-   одного набора правил 8 МиБ и суммы 16 МиБ.
+1. **Контракт и валидация — реализовано в библиотеке.** Обработчик принимает `getStatus`, `connect`
+   и `disconnect`. [Типизированный запрос](../experiments/rust-service/src/connect.rs) соответствует
+   [полям v5](../src/NothingVpn.Application/Engine/EngineConnectRequest.cs). Версии конверта и запроса
+   проверяются до вызова тестового ядра. Служба повторяет проверки профиля, выбора движка,
+   доменов, параметров сети и правил без доступа к хранилищу. Кадр ограничен 24 МиБ,
+   rule-set после декодирования — 8 МиБ по отдельности и 16 МиБ суммарно. Ожидание тела
+   после заголовка ограничено 30 с, запись ответа — 10 с. Поля enum команды принимают штатные
+   значения v5. Толерантное чтение старых настроек остаётся в клиенте. При дальнейшей проверке
+   совместимости учитывать, что Rust может отклонить неполный запрос или неизвестное значение
+   enum, для которого .NET подставил бы значение по умолчанию. Статус в тестах возвращает
+   тестовый обработчик. Регистрации в SCM и запуска процессов пока нет.
 2. **Конфиги.** Перенести политики Domain и генераторы sing-box и Xray. Проверять результат на
    [эталонах](../tests/NothingVpn.Application.Tests/Golden/SingBox) и парных тестах .NET/Rust.
    Сохранить порядок правил, адреса TUN по profileId, встроенные идентификаторы, XHTTP, REALITY, ECH
