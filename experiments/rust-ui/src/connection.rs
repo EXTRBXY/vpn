@@ -108,11 +108,45 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
         }
     }
 
+    pub fn launch(&mut self, options: &crate::startup::Startup) -> Result<()> {
+        self.sync()?;
+        let snapshot = self.store.snapshot()?;
+        let profiles = &snapshot.profiles.value.visible;
+        let requested = match &options.profile {
+            Some(id) => Some(
+                profiles
+                    .iter()
+                    .find(|p| p.id.eq_ignore_ascii_case(id))
+                    .ok_or(Error::Invalid(
+                        "Запрошенный профиль не найден. Выберите другой профиль.",
+                    ))?
+                    .id
+                    .as_str(),
+            ),
+            None => None,
+        };
+        if self.running() {
+            return Ok(());
+        }
+        self.store.select_for_launch(requested, options.mode)?;
+        if options.start {
+            let id = requested
+                .or_else(|| snapshot.selected_index().map(|i| profiles[i].id.as_str()))
+                .ok_or(Error::Invalid("Выберите профиль."))?;
+            self.connect_selected(id)?;
+        }
+        Ok(())
+    }
+
     pub fn connect(&mut self, id: &str) -> Result<()> {
         self.sync()?;
         if self.running() {
             return Err(CHANGED);
         }
+        self.connect_selected(id)
+    }
+
+    fn connect_selected(&mut self, id: &str) -> Result<()> {
         let mut snapshot = self.store.snapshot()?;
         let i = snapshot
             .selected_index()

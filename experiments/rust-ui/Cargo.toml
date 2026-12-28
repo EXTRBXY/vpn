@@ -8,6 +8,7 @@ publish = false
 nothing-vpn-protocol.workspace = true
 nothing-vpn-storage.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+crossbeam-channel = "0.5"
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
@@ -16,12 +17,17 @@ uuid = { version = "1", features = ["v4"] }
 # Отдельная версия muda, чтобы глобальный обработчик меню Slint не перехватывал команды трея.
 tray-icon = { version = "0.29", default-features = false }
 winreg = "0.56"
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "sync"] }
 png = "0.18"
 arboard = { version = "3.7", default-features = false }
 slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Networking_WinInet",

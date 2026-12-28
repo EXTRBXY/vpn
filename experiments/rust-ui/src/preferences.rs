@@ -1,5 +1,5 @@
 use crate::{
-    Journal, Library, Options, Preview, RuleRow,
+    Entry, Journal, Library, Options, Preview, RuleRow, discovery,
     journal::event,
     native::{self, FileKind},
 };
@@ -8,7 +8,10 @@ use nothing_vpn_storage::{
     Store, TunStack,
 };
 use slint::{ComponentHandle, Model, SharedString};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 const STACKS: [TunStack; 4] = [
     TunStack::Default,
@@ -92,7 +95,8 @@ pub fn load(ui: &Preview, s: &AppState) {
     o.set_automatic(s.builtin_rule_sets_auto_update);
     o.set_domain("".into());
     o.set_discovering(false);
-    o.set_running(Default::default());
+    o.set_candidates(Default::default());
+    o.set_results(Default::default());
     xmux(&o, s);
     lists(&o, s);
 }
@@ -151,10 +155,11 @@ fn collect(o: &Options, mut s: AppState) -> Result<AppState> {
 }
 
 fn add_app(s: &mut AppState, path: String) {
+    let key = path.to_lowercase();
     if !s
         .tun_app_process_paths
         .iter()
-        .any(|p| p.eq_ignore_ascii_case(&path))
+        .any(|p| p.to_lowercase() == key)
     {
         s.tun_app_process_paths.push(path);
     }
@@ -227,31 +232,11 @@ fn edit(o: &Options, cmd: &str, i: usize, s: &mut AppState, store: &Store) -> Re
             }
         }
         "add-app" => {
-            if let Some(path) = o.get_running().row_data(i) {
-                add_app(s, path.into());
-                o.set_discovering(false);
-                o.set_running(Default::default());
-            }
+            let app = o.get_results().row_data(i).ok_or(Error::Superseded)?;
+            add_app(s, app.detail.into());
         }
         "remove-app" if i < s.tun_app_process_paths.len() => {
             s.tun_app_process_paths.remove(i);
-        }
-        "discover" => {
-            o.set_filter("".into());
-            o.set_discovering(!o.get_discovering());
-            let programs = if o.get_discovering() {
-                native::running_apps()
-            } else {
-                vec![]
-            };
-            o.set_running(
-                programs
-                    .into_iter()
-                    .map(SharedString::from)
-                    .collect::<Vec<_>>()
-                    .as_slice()
-                    .into(),
-            );
         }
         _ => return Err(Error::Superseded),
     }
@@ -259,22 +244,91 @@ fn edit(o: &Options, cmd: &str, i: usize, s: &mut AppState, store: &Store) -> Re
     Ok(())
 }
 
+fn close_search(o: &Options, cancel: &AtomicBool) {
+    cancel.store(true, Ordering::Relaxed);
+    o.set_discovering(false);
+    o.set_searching(false);
+    o.set_candidates(Default::default());
+    o.set_results(Default::default());
+    o.set_filter("".into());
+}
+
+fn search(ui: &Preview, paths: Vec<String>, cancel: Arc<AtomicBool>, live: bool) {
+    let o = ui.global::<Options>();
+    o.set_discovering(true);
+    o.set_searching(true);
+    let target = ui.as_weak();
+    let worker = std::thread::Builder::new()
+        .name("tun-apps".into())
+        .spawn(move || {
+            let apps = if live {
+                discovery::find(&paths, &cancel)
+            } else {
+                vec![discovery::Candidate {
+                    name: "Тестовый браузер".into(),
+                    path: r"C:\Apps\Browser.exe".into(),
+                }]
+            };
+            let _ = target.upgrade_in_event_loop(move |ui| {
+                if cancel.load(Ordering::Relaxed) || ui.get_quitting() {
+                    return;
+                }
+                let o = ui.global::<Options>();
+                let entries: Vec<_> = apps
+                    .into_iter()
+                    .map(|app| Entry {
+                        title: app.name.into(),
+                        detail: app.path.into(),
+                    })
+                    .collect();
+                o.set_candidates(entries.as_slice().into());
+                o.set_searching(false);
+                o.invoke_filter_apps();
+            });
+        });
+    if worker.is_err() {
+        o.set_searching(false);
+        o.set_note("Не удалось запустить поиск программ.".into());
+    }
+}
+
 pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
     load(ui, initial);
-    ui.global::<Options>()
-        .on_matches(|text, q| text.to_lowercase().contains(&q.to_lowercase()));
+    let target = ui.as_weak();
+    ui.global::<Options>().on_filter_apps(move || {
+        let Some(ui) = target.upgrade() else { return };
+        let o = ui.global::<Options>();
+        let query = o.get_filter().trim().to_lowercase();
+        let entries = o.get_candidates();
+        if query.is_empty() {
+            o.set_results(entries);
+        } else {
+            let rows: Vec<_> = entries
+                .iter()
+                .filter(|e| {
+                    e.title.to_lowercase().contains(&query)
+                        || e.detail.to_lowercase().contains(&query)
+                })
+                .collect();
+            o.set_results(rows.as_slice().into());
+        }
+    });
     ui.global::<Journal>()
         .set_minimum(if initial.debug_logs { 1 } else { 2 });
     let weak = ui.as_weak();
     let draft = Arc::new(Mutex::new(initial.clone()));
     let removed = Arc::new(Mutex::new(Vec::new()));
+    let scan = std::cell::RefCell::new(Arc::new(AtomicBool::new(false)));
     ui.global::<Options>().on_command(move |cmd, index| {
         let Some(ui) = weak.upgrade() else { return };
         let o = ui.global::<Options>();
         let lib = ui.global::<Library>();
         let cmd = cmd.as_str();
-        if cmd == "stop" {
-            store.cancel_rule_transfers();
+        if matches!(cmd, "stop" | "stop-search") {
+            close_search(&o, &scan.borrow());
+            if cmd == "stop" {
+                store.cancel_rule_transfers();
+            }
             return;
         }
         let rules = matches!(cmd, "due" | "refresh");
@@ -284,6 +338,20 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
         }
         if cmd != "due" {
             o.set_note("".into());
+        }
+        if cmd == "discover" {
+            if o.get_discovering() {
+                close_search(&o, &scan.borrow());
+            } else {
+                let cancel = Arc::new(AtomicBool::new(false));
+                scan.replace(cancel.clone());
+                let paths = draft.lock().unwrap().tun_app_process_paths.clone();
+                search(&ui, paths, cancel, live);
+            }
+            return;
+        }
+        if matches!(cmd, "pick" | "cancel" | "save") && o.get_discovering() {
+            close_search(&o, &scan.borrow());
         }
         if !(rules || save || cmd == "cancel") {
             let mut state = draft.lock().unwrap();
@@ -295,6 +363,9 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
             }
             if let Err(e) = edit(&o, cmd, index as usize, &mut state, &store) {
                 o.set_note(e.to_string().into());
+            } else if cmd == "add-app" {
+                close_search(&o, &scan.borrow());
+                o.set_note("Программа добавлена. Сохраните настройки.".into());
             }
             return;
         }

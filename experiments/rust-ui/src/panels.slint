@@ -1,8 +1,11 @@
 import { Colors, Action, Panel, Icon, NavButton } from "controls.slint";
-import { Library, Pill, Field } from "library.slint";
+import { Library, Pill, Field, Entry } from "library.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 
 export global Journal {
+    in-out property <bool> archiving;
+    in-out property <string> directory;
+    in-out property <string> archive-error;
     in-out property <int> minimum: 2;
     in-out property <string> query;
     in-out property <string> note;
@@ -54,12 +57,15 @@ export global Options {
     in-out property <bool> automatic;
     in-out property <string> hours;
     in-out property <[string]> apps;
-    in-out property <[string]> running;
+    in-out property <[Entry]> candidates;
+    in-out property <[Entry]> results;
+    in-out property <bool> searching;
     in-out property <bool> discovering;
     in-out property <bool> refreshing;
     in-out property <string> filter;
     callback command(string,int);
-    pure callback matches(string,string) -> bool;
+    callback filter-apps();
+    changed filter => { filter-apps(); }
     out property <[string]> levels: ["trace","debug","info","warn","error","fatal","panic"];
     out property <[string]> titles: ["Настройки","Приложение","DNS","Системный прокси","Интерфейс TUN","Программы TUN","Исключения","Наборы правил","Xray · XMUX","Обновления"];
 }
@@ -90,7 +96,8 @@ component Switch inherits Action {
     enabled: !Library.busy;
     label: title;
     height: 37px;
-    clicked => { active = !active; }
+    callback toggled();
+    clicked => { active = !active; toggled(); }
     HorizontalLayout {
         spacing: 6px;
         Text { text: root.title; color: Colors.text; vertical-alignment: center; horizontal-stretch: 1; }
@@ -176,7 +183,7 @@ export component SettingsPanel inherits VerticalLayout {
     HorizontalLayout {
         height: 40px; spacing: 6px;
         if root.section != 0: NavButton { glyph: "\u{E72B}"; label: "К разделам"; enabled: !Library.busy;
-            clicked => { Options.section = 0; Options.discovering = false; } }
+            clicked => { Options.command("stop-search",0); Options.section = 0; } }
         Text { text: Options.titles[root.section]; font-size: 21px; font-weight: 600; color: Colors.text; vertical-alignment: center; horizontal-stretch: 1; }
         if root.section == 0: NavButton { glyph: "\u{E7E8}"; label: "Выйти из Nothing VPN";
             clicked => { Library.dispatch("close",-1); } }
@@ -280,19 +287,30 @@ export component SettingsPanel inherits VerticalLayout {
         HorizontalLayout {
             spacing: 6px;
             Pill { text: "Выбрать .exe"; enabled: !Library.busy; clicked => { Options.command("pick",0); } }
-            Pill { text: Options.discovering ? "Мой список" : "Запущенные"; enabled: !Library.busy;
+            Pill { text: Options.discovering ? "Мой список" : "Найти программы"; enabled: !Library.busy;
                 clicked => { Options.command("discover",0); } }
         }
-        if Options.discovering: Field { title: "Фильтр программ"; hint: "Имя или путь"; value <=> Options.filter; }
-        Hint { text: Options.discovering ? "Выберите программу для добавления." : "Трафик выбранных программ пойдёт через TUN."; }
-        ListView {
-            for path[i] in (Options.discovering ? Options.running : Options.apps): VerticalLayout {
-                if !Options.discovering || Options.matches(path,Options.filter): VerticalLayout {
-                    height: 66px;
-                    Text { text: path; wrap: word-wrap; overflow: elide; font-size: 12px; color: Colors.secondary; }
-                    Pill { text: Options.discovering ? "Добавить" : "Удалить"; enabled: !Library.busy;
-                       clicked => { Options.command(Options.discovering ? "add-app" : "remove-app",i); } }
+        if Options.discovering: Field { title: "Установленные и запущенные"; hint: "Название или путь к .exe"; value <=> Options.filter; }
+        Hint { text: !Options.discovering ? "Трафик выбранных программ пойдёт через TUN." :
+            Options.searching ? "Ищем программы…" : Options.results.length == 0 ? "Нет подходящих программ." :
+            "Найдено: " + Options.results.length; }
+        if Options.discovering: ListView {
+            for app[i] in Options.results: VerticalLayout {
+                height: 84px; spacing: 2px;
+                HorizontalLayout {
+                    spacing: 6px; height: 38px;
+                    Text { text: app.title; font-size: 14px; color: Colors.text; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    Pill { text: "Добавить"; width: 92px; enabled: !Library.busy;
+                        clicked => { Options.command("add-app",i); } }
                 }
+                Text { text: app.detail; wrap: word-wrap; overflow: elide; font-size: 12px; color: Colors.secondary; }
+            }
+        }
+        if !Options.discovering: ListView {
+            for path[i] in Options.apps: VerticalLayout {
+                height: 76px;
+                Text { text: path; wrap: word-wrap; overflow: elide; font-size: 12px; color: Colors.secondary; }
+                Pill { text: "Удалить"; enabled: !Library.busy; clicked => { Options.command("remove-app",i); } }
             }
         }
     }
@@ -318,6 +336,22 @@ export component JournalPanel inherits VerticalLayout {
         Pill { width: 144px; text: root.checking ? "Проверка…" : "Проверить службу"; enabled: !root.checking; clicked => { root.check(); } }
     }
     Hint { text: root.status; max-height: 34px; }
+    VerticalLayout {
+        spacing: 1px;
+        Switch {
+            title: "Сохранять журнал в файл";
+            active <=> Journal.archiving;
+            enabled: Journal.directory != "";
+            toggled => { Journal.command("archive"); }
+        }
+        Hint {
+            text: Journal.archive-error != "" ? Journal.archive-error :
+                (Journal.archiving ? "Запись включена. В файле могут остаться адреса сайтов." : "Выключено. Архив для разработчиков.") ;
+            color: Journal.archive-error != "" ? (Colors.dark ? #ffb79f : #994c39) : Colors.secondary;
+            max-height: 34px;
+        }
+        if Journal.directory != "": Hint { text: Journal.directory; max-height: 34px; }
+    }
     HorizontalLayout {
         height: 38px; spacing: 6px;
         Rectangle {

@@ -29,6 +29,8 @@
     <None Include="Golden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\experiments\rust-storage\StorageInteropTests.cs"
              Condition="'$(RustStorageInterop)' == 'true'" />
+    <Compile Include="..\..\experiments\rust-ui\WindowInteropTests.cs"
+             Condition="'$(RustWindowInterop)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

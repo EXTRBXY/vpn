@@ -1,5 +1,6 @@
 use super::*;
 use crate::simulation::{Service, Settings};
+use crate::startup::Startup;
 use nothing_vpn_storage::{Mode as SavedMode, RuleSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -11,6 +12,74 @@ impl Drop for Temp {
 }
 
 type Client = Connection<Service, Settings>;
+
+#[test]
+fn launch_selects_without_connecting_and_repeated_start_adopts_session() {
+    let (_temp, mut c, id) = client(Mode::Tun);
+    c.store
+        .update_settings(|s| {
+            s.mode = SavedMode::Proxy;
+            s.profile_selection_required = true;
+        })
+        .unwrap();
+    let mut launch = Startup {
+        mode: Some(SavedMode::Tun),
+        profile: Some(id.to_ascii_uppercase()),
+        start: false,
+    };
+    c.launch(&launch).unwrap();
+    let selected = c.store.snapshot().unwrap();
+    assert_eq!(selected.selected_index(), Some(0));
+    assert_eq!(selected.settings.value.mode, SavedMode::Tun);
+    assert_eq!(c.engine.starts, 0);
+    launch.start = true;
+    c.launch(&launch).unwrap();
+    assert!(c.running());
+    assert_eq!(
+        c.store
+            .load_settings()
+            .unwrap()
+            .value
+            .active_profile_id
+            .as_ref(),
+        Some(&id)
+    );
+    let mut restarted = Connection::new(c.store, c.engine, c.proxy);
+    launch.mode = Some(SavedMode::Proxy);
+    restarted.launch(&launch).unwrap();
+    assert!(restarted.running());
+    assert_eq!(
+        restarted.store.load_settings().unwrap().value.mode,
+        SavedMode::Tun
+    );
+    assert_eq!((restarted.engine.starts, restarted.engine.stops), (1, 0));
+}
+
+#[test]
+fn invalid_launch_and_unavailable_service_cannot_start_a_fallback_profile() {
+    let (_temp, mut c, _) = client(Mode::Proxy);
+    for profile in ["", "missing"] {
+        let launch = Startup {
+            start: true,
+            mode: Some(SavedMode::Tun),
+            profile: Some(profile.into()),
+        };
+        assert!(matches!(c.launch(&launch), Err(Error::Invalid(_))));
+    }
+    c.engine.unavailable = true;
+    assert_eq!(
+        c.launch(&Startup {
+            start: true,
+            ..Default::default()
+        }),
+        Err(Error::Unavailable)
+    );
+    assert_eq!((c.engine.starts, c.engine.stops, c.proxy.writes), (0, 0, 0));
+    assert_eq!(
+        c.store.load_settings().unwrap().value.mode,
+        SavedMode::Proxy
+    );
+}
 
 fn client(mode: Mode) -> (Temp, Client, String) {
     static INDEX: AtomicUsize = AtomicUsize::new(0);

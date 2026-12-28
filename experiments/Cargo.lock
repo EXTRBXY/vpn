@@ -2607,6 +2607,7 @@ version = "0.0.0"
 dependencies = [
  "arboard",
  "chrono",
+ "crossbeam-channel",
  "nothing-vpn-protocol",
  "nothing-vpn-storage",
  "png",
@@ -2618,6 +2619,7 @@ dependencies = [
  "tokio",
  "tray-icon",
  "uuid",
+ "windows",
  "windows-sys 0.61.2",
  "winreg",
 ]

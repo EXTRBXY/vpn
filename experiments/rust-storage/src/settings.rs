@@ -142,7 +142,7 @@ fn truncate_utf16(input: &str, mut remaining: usize) -> String {
         .collect()
 }
 
-pub(crate) fn normalize_path(input: &str) -> Option<String> {
+pub fn normalize_path(input: &str) -> Option<String> {
     let path = Path::new(input.trim().trim_matches('"'));
     if !path.is_absolute() || !path.extension()?.eq_ignore_ascii_case("exe") {
         return None;

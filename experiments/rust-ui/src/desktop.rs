@@ -3,6 +3,7 @@ use crate::{
     connection::{Connection, Engine},
     proxy::{Proxy, WinInet},
     service::PipeEngine,
+    startup::Startup,
     tray,
 };
 use nothing_vpn_protocol::Mode;
@@ -18,26 +19,27 @@ use std::{
 
 enum Action {
     Check,
+    Launch(Startup),
     Connect(String),
     Disconnect,
     Quit,
 }
-pub fn smoke(ui: &Preview, store: Arc<Store>) {
+pub fn smoke(ui: &Preview, store: Arc<Store>, launches: Receiver<Startup>) {
     let engine = crate::simulation::Service::new(ui.get_profile_id().into(), Mode::Proxy);
     let connection = Connection::new(
         store.clone(),
         engine,
         crate::simulation::Settings::default(),
     );
-    assert!(bind(ui, store, connection));
+    assert!(bind(ui, store, connection, launches));
 }
 
-pub fn start(ui: &Preview, store: Arc<Store>) {
+pub fn start(ui: &Preview, store: Arc<Store>, launches: Receiver<Startup>) {
     let Ok(engine) = PipeEngine::new() else {
         return failed(ui);
     };
     let vpn = Connection::new(store.clone(), engine, WinInet);
-    if !bind(ui, store, vpn) {
+    if !bind(ui, store, vpn, launches) {
         return failed(ui);
     }
     let _ = tray::attach(ui);
@@ -91,6 +93,7 @@ fn bind<E: Engine + Send + 'static, P: Proxy + Send + 'static>(
     ui: &Preview,
     store: Arc<Store>,
     vpn: Connection<E, P>,
+    launches: Receiver<Startup>,
 ) -> bool {
     let (tx, rx) = mpsc::channel();
     let target = ui.as_weak();
@@ -103,6 +106,33 @@ fn bind<E: Engine + Send + 'static, P: Proxy + Send + 'static>(
     }
     ui.set_connection_note("Проверяем состояние службы…".into());
     ui.set_uncertain(true);
+    let weak = ui.as_weak();
+    let launch = tx.clone();
+    let retry = slint::Timer::default();
+    ui.on_process_launch(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_quitting() || ui.get_working() {
+            return;
+        }
+        if ui.global::<Library>().get_busy() || ui.get_loading() {
+            let weak = ui.as_weak();
+            retry.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_millis(100),
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.invoke_process_launch();
+                    }
+                },
+            );
+        } else if let Ok(options) = launches.try_recv() {
+            if ui.get_page() < 7 {
+                ui.set_page(0);
+            }
+            send(&ui, &launch, Action::Launch(options));
+        }
+    });
+    ui.invoke_process_launch();
     let weak = ui.as_weak();
     let power = tx.clone();
     ui.on_power(move || {
@@ -152,6 +182,7 @@ fn worker<E: Engine, P: Proxy>(
         let was_running = vpn.running();
         let result = match &action {
             Action::Check => vpn.sync(),
+            Action::Launch(options) => vpn.launch(options),
             Action::Connect(id) => vpn.connect(id),
             Action::Disconnect | Action::Quit => vpn.disconnect(),
         };
@@ -163,6 +194,11 @@ fn worker<E: Engine, P: Proxy>(
             return;
         }
         let running = vpn.running();
+        let selection = if matches!(action, Action::Launch(_)) {
+            store.snapshot().ok()
+        } else {
+            None
+        };
         delay = Duration::from_secs(if running || result.is_err() { 2 } else { 6 });
         let key = (
             vpn.status.clone(),
@@ -228,6 +264,9 @@ fn worker<E: Engine, P: Proxy>(
             );
         if target
             .upgrade_in_event_loop(move |ui| {
+                if let Some(snapshot) = selection {
+                    crate::library::show_selection(&ui, &snapshot);
+                }
                 ui.set_uncertain(uncertain);
                 ui.set_proxy_missing(missing);
                 ui.set_session_mode(mode);
@@ -247,6 +286,9 @@ fn worker<E: Engine, P: Proxy>(
                     tray::show(&ui);
                 }
                 ui.invoke_update_tray();
+                if !passive {
+                    ui.invoke_process_launch();
+                }
             })
             .is_err()
         {

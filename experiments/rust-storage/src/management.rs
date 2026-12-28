@@ -6,12 +6,33 @@ use std::collections::HashSet;
 
 impl Store {
     pub fn select_profile(&self, id: &str) -> Result<()> {
-        let _lock = PROFILES.lock().map_err(|_| Error::Lock)?;
-        let rows: Vec<Profile> = file::load_for_update(&self.root)?.value;
-        if !rows.iter().any(|p| p.id.eq_ignore_ascii_case(id)) {
-            return Err(Error::Superseded);
+        self.select_for_launch(Some(id), None)
+    }
+
+    pub fn select_for_launch(&self, id: Option<&str>, mode: Option<crate::Mode>) -> Result<()> {
+        if id.is_none() && mode.is_none() {
+            return Ok(());
         }
-        self.update_settings(|s| choose(s, Some(id.to_owned())))?;
+        let _lock = PROFILES.lock().map_err(|_| Error::Lock)?;
+        let selected = if let Some(id) = id {
+            let rows: Vec<Profile> = file::load_for_update(&self.root)?.value;
+            Some(
+                rows.into_iter()
+                    .find(|p| p.id.eq_ignore_ascii_case(id))
+                    .ok_or(Error::Superseded)?
+                    .id,
+            )
+        } else {
+            None
+        };
+        self.update_settings(|s| {
+            if selected.is_some() {
+                choose(s, selected);
+            }
+            if let Some(mode) = mode {
+                s.mode = mode;
+            }
+        })?;
         Ok(())
     }
 

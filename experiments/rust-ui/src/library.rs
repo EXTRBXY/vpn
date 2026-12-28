@@ -1,42 +1,21 @@
 use crate::{Entry, Library, Preview};
+use crate::{instance, startup::Startup};
 use nothing_vpn_storage::{
     CloseBehavior, DnsMode, Engine, Error, Feed, HttpClient, Mode, Profile, Result, Snapshot,
     Source, Store, Subscription, SubscriptionClient,
 };
 use slint::{CloseRequestResponse, ComponentHandle, SharedString};
-use std::os::windows::io::{FromRawHandle, OwnedHandle};
+use std::sync::mpsc;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant, SystemTime};
-use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
-    System::Threading::CreateMutexW,
-};
 
-const MUTEX: &str = r"Global\NothingVpn.Desktop.Wpf";
+const APP: &str = "NothingVpn.Desktop.Wpf";
 const CLIPBOARD: Error = Error::Invalid("Буфер обмена недоступен.");
-const INSTANCE: Error =
-    Error::Invalid("Закройте основной клиент в трее или другое окно управления.");
+const INSTANCE: Error = Error::Invalid("Не удалось открыть канал окна. Повторите запуск клиента.");
 const INTERVAL: Duration = Duration::from_secs(15 * 60);
-
-// WPF и установщик проверяют существование объекта. Владение потоком не требуется.
-fn acquire(name: &str) -> Result<OwnedHandle> {
-    let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
-    unsafe {
-        let handle = CreateMutexW(std::ptr::null(), 0, wide.as_ptr());
-        let status = GetLastError();
-        if handle.is_null() {
-            return Err(INSTANCE);
-        }
-        let guard = OwnedHandle::from_raw_handle(handle);
-        if status == ERROR_ALREADY_EXISTS {
-            return Err(INSTANCE);
-        }
-        Ok(guard)
-    }
-}
 
 struct Catalog {
     data: Snapshot,
@@ -120,23 +99,11 @@ impl Catalog {
         );
         let s = &self.data.settings.value;
         ui.set_to_tray(s.close_behavior == CloseBehavior::Tray);
-        ui.set_profile_id(
-            self.data
-                .selected_index()
-                .map(|i| self.profiles()[i].id.as_str())
-                .unwrap_or_default()
-                .into(),
-        );
         ui.set_selected(-1);
         ui.set_local_data(true);
         ui.set_saved_profiles(names.as_slice().into());
         ui.set_empty(names.is_empty());
-        ui.set_selected(self.data.selected_index().map_or(-1, |i| i as i32));
-        ui.set_mode(match s.mode {
-            Mode::Proxy => 0,
-            Mode::Tun => 1,
-            Mode::TunApps => 2,
-        });
+        show_selection(ui, &self.data);
         ui.set_saved_dns(if s.dns_mode == DnsMode::System {
             "Системный".into()
         } else {
@@ -145,6 +112,22 @@ impl Catalog {
         ui.set_saved_rules(s.user_rule_sets.iter().filter(|r| r.enabled).count() as i32);
     }
 }
+pub fn show_selection(ui: &Preview, data: &Snapshot) {
+    let selected = data.selected_index();
+    ui.set_profile_id(
+        selected
+            .map(|i| data.profiles.value.visible[i].id.as_str())
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_selected(selected.map_or(-1, |i| i as i32));
+    ui.set_mode(match data.settings.value.mode {
+        Mode::Proxy => 0,
+        Mode::Tun => 1,
+        Mode::TunApps => 2,
+    });
+}
+
 fn display(name: &str) -> String {
     if name.trim().is_empty() {
         "Без названия".into()
@@ -154,7 +137,7 @@ fn display(name: &str) -> String {
 }
 
 struct Session {
-    _guard: OwnedHandle,
+    _guard: instance::Primary,
     fetch: Fetch,
     store: Arc<Store>,
     catalog: Catalog,
@@ -463,7 +446,34 @@ fn close(ui: &Preview, slot: &Slot) {
     *slot.lock().unwrap() = None;
 }
 
-fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32) -> Result<()> {
+fn acquire_window(
+    app: &str,
+    args: &[String],
+    window: slint::Weak<Preview>,
+    tx: mpsc::SyncSender<Startup>,
+) -> Result<Option<instance::Primary>> {
+    let first = Startup::parse(args);
+    if first != Startup::default() {
+        tx.try_send(first).map_err(|_| INSTANCE)?;
+    }
+    instance::acquire(app, args, move |args| {
+        let options = Startup::parse(&args);
+        let full = options != Startup::default() && tx.try_send(options).is_err();
+        let _ = window.upgrade_in_event_loop(move |ui| {
+            if !ui.get_quitting() {
+                crate::tray::show(&ui);
+                if full {
+                    ui.set_connection_note("Слишком много запросов. Повторите запуск.".into());
+                } else {
+                    ui.invoke_process_launch();
+                }
+            }
+        });
+    })
+    .map_err(|_| INSTANCE)
+}
+
+fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32, initial: &[String]) -> Result<()> {
     let lib = ui.global::<Library>();
     if action == "release" && ui.get_quitting() {
         *slot.lock().unwrap() = None;
@@ -489,32 +499,42 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32) -> Result<()> {
     let target = slot.clone();
     if action == "open" && !lib.get_active() {
         busy(ui, true, false);
+        let args = initial.to_vec();
+        let window = weak.clone();
+        let (tx, launches) = mpsc::sync_channel(32);
         std::thread::Builder::new()
             .name("library-open".into())
             .spawn(move || {
-                let result = (|| -> Result<Session> {
-                    let guard = acquire(MUTEX)?;
+                let result = (|| -> Result<Option<Session>> {
+                    let Some(guard) = acquire_window(APP, &args, window, tx)? else {
+                        return Ok(None);
+                    };
                     let store = Arc::new(Store::current_user()?);
                     let catalog = Catalog::load(&store)?;
-                    Ok(Session {
+                    Ok(Some(Session {
                         _guard: guard,
                         fetch: HttpClient::download,
                         store,
                         catalog,
                         next_check: Instant::now(),
                         cancelled: Arc::default(),
-                    })
+                    }))
                 })();
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     busy(&ui, false, false);
                     let lib = ui.global::<Library>();
                     match result {
-                        Ok(session) => {
+                        Ok(None) => {
+                            let _ = slint::quit_event_loop();
+                        }
+                        Ok(Some(session)) => {
+                            crate::tray::show(&ui);
                             ui.set_connected(false);
                             session.catalog.show(&ui);
                             lib.set_active(true);
                             lib.set_live(true);
                             ui.set_page(0);
+                            crate::journal::open_archive(&ui, &session.store);
                             crate::preferences::bind(
                                 &ui,
                                 session.store.clone(),
@@ -523,7 +543,7 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32) -> Result<()> {
                             );
                             crate::updates::bind(&ui, session.store.clone());
                             crate::journal::start();
-                            crate::desktop::start(&ui, session.store.clone());
+                            crate::desktop::start(&ui, session.store.clone(), launches);
                             lib.set_notice(
                                 if session.catalog.backup {
                                     "Использована резервная копия."
@@ -534,7 +554,10 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32) -> Result<()> {
                             );
                             *target.lock().unwrap() = Some(session);
                         }
-                        Err(e) => lib.set_notice(e.to_string().into()),
+                        Err(e) => {
+                            crate::tray::show(&ui);
+                            lib.set_notice(e.to_string().into());
+                        }
                     }
                 });
             })
@@ -635,11 +658,11 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32) -> Result<()> {
     Ok(())
 }
 
-pub fn bind(ui: &Preview) {
-    attach(ui, Slot::default());
+pub fn bind(ui: &Preview, initial: Vec<String>) {
+    attach(ui, Slot::default(), initial);
 }
 
-fn attach(ui: &Preview, slot: Slot) {
+fn attach(ui: &Preview, slot: Slot, initial: Vec<String>) {
     let weak = ui.as_weak();
     let on_exit = slot.clone();
     let window = weak.clone();
@@ -669,7 +692,10 @@ fn attach(ui: &Preview, slot: Slot) {
     ui.global::<Library>()
         .on_dispatch(move |action: SharedString, index| {
             if let Some(ui) = weak.upgrade() {
-                if let Err(e) = dispatch(&ui, &slot, action.as_str(), index) {
+                if let Err(e) = dispatch(&ui, &slot, action.as_str(), index, &initial) {
+                    if action == "open" {
+                        crate::tray::show(&ui);
+                    }
                     busy(&ui, false, false);
                     ui.global::<Library>().set_notice(e.to_string().into());
                 }
@@ -684,6 +710,9 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
     let root = std::env::temp_dir().join(format!("NothingVpn.Library.{id}"));
     std::fs::create_dir(&root).map_err(|_| Error::Write)?;
     let store = Arc::new(Store::new(&root));
+    let app = format!("NothingVpn.Library.{id}");
+    let (tx, launches) = mpsc::sync_channel(32);
+    let mut launches = Some(launches);
     let session = Session {
         fetch: |_, _| {
             Feed::read(
@@ -692,20 +721,33 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                 &b"vless://11111111-1111-1111-1111-111111111111@feed.example:443#Auto"[..],
             )
         },
-        _guard: acquire(&format!(r"Local\NothingVpn.Library.{id}"))?,
+        _guard: acquire_window(
+            &app,
+            &["--start".into(), "--mode=proxy".into()],
+            ui.as_weak(),
+            tx,
+        )?
+        .ok_or(INSTANCE)?,
         store: store.clone(),
         catalog: Catalog::load(&store)?,
         next_check: Instant::now() + INTERVAL,
         cancelled: Arc::default(),
     };
     session.catalog.show(ui);
+    crate::journal::open_archive(ui, &store);
+    let journal = ui.global::<crate::Journal>();
+    assert!(!journal.get_archiving());
+    journal.invoke_command("archive".into());
+    assert!(journal.get_archiving());
+    crate::journal::event("app", 2, "Проверка архива token=test-secret");
+    journal.invoke_command("clear".into());
     crate::preferences::bind(
         ui,
         store.clone(),
         &session.catalog.data.settings.value,
         false,
     );
-    attach(ui, Arc::new(Mutex::new(Some(session))));
+    attach(ui, Arc::new(Mutex::new(Some(session))), Vec::new());
     let lib = ui.global::<Library>();
     lib.set_active(true);
     ui.set_tray_ready(false);
@@ -757,8 +799,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                 }
                 3 => {
                     assert_eq!((ui.get_page(), ui.get_selected()), (0, 0));
-                    crate::desktop::smoke(&ui, simulated.clone());
-                    ui.invoke_toggle();
+                    crate::desktop::smoke(&ui, simulated.clone(), launches.take().unwrap());
                     assert!(ui.get_working());
                     ui.invoke_toggle();
                 }
@@ -772,11 +813,18 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                             .proxy_was_enabled_by_us
                     );
                     ui.hide().unwrap();
+                    assert!(!ui.window().is_visible());
+                    assert!(
+                        instance::acquire(&app, &[], |_| panic!())
+                            .unwrap()
+                            .is_none()
+                    );
                 }
                 5 => {
-                    assert!(!ui.window().is_visible());
-                    crate::tray::action(&ui, "open");
-                    assert!(ui.window().is_visible());
+                    if !ui.window().is_visible() {
+                        return;
+                    }
+                    assert!(ui.get_connected());
                     crate::tray::action(&ui, "power");
                 }
                 6 => {
@@ -826,14 +874,51 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     let options = ui.global::<crate::Options>();
                     assert!(!options.get_note().is_empty());
                     assert_eq!(simulated.load_settings().unwrap().value.tun_mtu, 1500);
+                    options.set_section(5);
+                    options.invoke_command("discover".into(), 0);
+                    options.invoke_command("stop-search".into(), 0);
+                    assert!(!options.get_discovering());
+                    options.invoke_command("discover".into(), 0);
+                }
+                12 => {
+                    let options = ui.global::<crate::Options>();
+                    if options.get_searching() {
+                        return;
+                    }
+                    options.set_filter("нет совпадений".into());
+                }
+                13 => {
+                    let options = ui.global::<crate::Options>();
+                    assert_eq!(options.get_results().row_count(), 0);
+                    options.set_filter("БРАУЗЕР".into());
+                }
+                14 => {
+                    let options = ui.global::<crate::Options>();
+                    assert_eq!(options.get_results().row_count(), 1);
+                    options.set_filter("browser.exe".into());
+                }
+                15 => {
+                    let options = ui.global::<crate::Options>();
+                    assert_eq!(options.get_results().row_count(), 1);
+                    options.invoke_command("add-app".into(), 0);
+                    assert_eq!(options.get_apps().row_count(), 1);
+                    assert!(
+                        simulated
+                            .load_settings()
+                            .unwrap()
+                            .value
+                            .tun_app_process_paths
+                            .is_empty()
+                    );
                     options.set_mtu("1420".into());
                     options.invoke_command("preset".into(), 0);
                     options.set_domain("example.org".into());
                     options.invoke_command("domain-add".into(), 0);
                     options.invoke_command("save".into(), 0);
                 }
-                12 => {
+                16 => {
                     let s = simulated.load_settings().unwrap().value;
+                    assert_eq!(s.tun_app_process_paths, [r"C:\Apps\Browser.exe"]);
                     assert_eq!(s.tun_mtu, 1420);
                     assert_eq!(s.doh_server, "1.1.1.1");
                     assert_eq!(s.domain_exceptions.len(), 1);
@@ -853,6 +938,17 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
     ui.show().map_err(|_| Error::Unavailable)?;
     slint::run_event_loop_until_quit().map_err(|_| Error::Unavailable)?;
     timer.stop();
+    journal.invoke_command("archive".into());
+    assert!(!journal.get_archiving());
+    crate::journal::stop_archive();
+    let archive = std::fs::read_to_string(store.logs_directory().join("developer.log")).unwrap();
+    assert!(archive.contains("Проверка архива") && !archive.contains("test-secret"));
+    assert!(
+        !store
+            .logs_directory()
+            .join("persistent-logging.enabled")
+            .exists()
+    );
     assert!(store.snapshot()?.profiles.value.visible.is_empty());
     assert!(store.subscriptions()?.value.is_empty());
     std::fs::remove_dir_all(&root).map_err(|_| Error::Write)
@@ -905,17 +1001,5 @@ pub fn sample(ui: &Preview) {
             }
             .into(),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn exclusive_windows_guard() {
-        let name = format!(r"Local\NothingVpn.Test.{}", std::process::id());
-        let first = super::acquire(&name).unwrap();
-        assert!(super::acquire(&name).is_err());
-        drop(first);
-        assert!(super::acquire(&name).is_ok());
     }
 }

@@ -1,9 +1,14 @@
 #![windows_subsystem = "windows"]
 
 use slint::ComponentHandle;
+mod archive;
 mod connection;
 mod desktop;
+mod discovery;
 mod installer;
+mod instance;
+#[cfg(test)]
+mod instance_tests;
 mod journal;
 mod library;
 mod native;
@@ -11,6 +16,7 @@ mod preferences;
 mod proxy;
 mod service;
 mod simulation;
+mod startup;
 mod storage;
 mod tray;
 mod updates;
@@ -26,7 +32,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = Preview::new()?;
     storage::bind(&ui);
     journal::bind(&ui);
-    library::bind(&ui);
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let live = !args
+        .iter()
+        .any(|a| a == "--demo" || a == "--snapshot" || a == "--smoke-test");
+    library::bind(
+        &ui,
+        if live {
+            args.iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        } else {
+            Vec::new()
+        },
+    );
     let weak = ui.as_weak();
     ui.on_check_service(move || {
         let Some(window) = weak.upgrade() else { return };
@@ -51,7 +70,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             window.set_checking(false);
         }
     });
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
     ui.set_dark(args.iter().any(|arg| arg == "--dark"));
     if args.iter().any(|arg| arg == "--connected") {
         ui.set_connected(true);
@@ -173,17 +191,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         library::smoke(&ui, args.iter().any(|a| a == "--test-tray"))?;
     } else {
-        if !args.iter().any(|arg| arg == "--demo") {
+        if live {
             ui.invoke_reset_demo();
             ui.set_page(5);
             let lib = ui.global::<Library>();
             lib.set_live(true);
             lib.invoke_dispatch("open".into(), -1);
+        } else {
+            ui.show()?;
         }
-        ui.show()?;
         slint::run_event_loop_until_quit()?;
         let _ = ui.hide();
         ui.on_update_tray(|| {});
+        journal::stop_archive();
         ui.global::<Library>().invoke_dispatch("release".into(), -1);
         drop(ui);
         updates::after_exit();
@@ -217,6 +237,8 @@ fn sample_panels(ui: &Preview) {
         });
     }
     preferences::load(ui, &state);
+    ui.global::<Journal>()
+        .set_directory(r"C:\Users\Demo\AppData\Local\NothingVpn.Tray\logs".into());
     ui.global::<Updates>()
         .set_version(installer::version().into());
     journal::event("app", 2, "Клиент запущен.");

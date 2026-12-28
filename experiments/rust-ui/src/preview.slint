@@ -26,6 +26,7 @@ export component Preview inherits Window {
     in-out property <string> session-name;
     in-out property <int> session-mode;
     callback power();
+    callback process-launch();
     callback shutdown();
     callback update-tray();
     out property <bool> can-toggle: !working && !quitting && !loading && (connected || (!Library.busy && !empty && selected >= 0));
@@ -36,6 +37,7 @@ export component Preview inherits Window {
     in-out property <bool> empty;
     in-out property <bool> dark <=> Colors.dark;
     in-out property <int> page: 0;
+    changed page => { if (root.page != 2 && Options.discovering) { Options.command("stop-search", 0); } }
     in-out property <int> selected: 0;
     in-out property <int> mode: 0;
     in-out property <bool> local-data;

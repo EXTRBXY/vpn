@@ -1,5 +1,6 @@
 use crate::{
     Journal, Preview,
+    archive::Archive,
     native::{FileKind, choose},
 };
 use chrono::{DateTime, Utc};
@@ -8,12 +9,13 @@ use regex::Regex;
 use slint::{ComponentHandle, SharedString};
 use std::{
     collections::VecDeque,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, RwLock},
     time::{Duration, SystemTime},
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 
 const MAX: usize = 1_000_000;
+static ARCHIVE: RwLock<Option<Archive>> = RwLock::new(None);
 pub const LEVELS: [&str; 7] = ["trace", "debug", "info", "warn", "error", "fatal", "panic"];
 
 struct Line {
@@ -42,10 +44,17 @@ fn redact(message: &str) -> String {
     ).unwrap()
     });
     let safe = SECRETS.replace_all(message, "***");
-    safe.chars()
-        .filter(|c| !c.is_control())
-        .take(2048)
-        .collect()
+    let mut line = String::new();
+    let mut len = 0;
+    for ch in safe.chars() {
+        len += ch.len_utf16();
+        if len > 100_000 {
+            line.push_str(" [обрезано]");
+            break;
+        }
+        line.push(if ch.is_control() { ' ' } else { ch });
+    }
+    line
 }
 
 impl Buffer {
@@ -75,16 +84,38 @@ impl Buffer {
 }
 
 pub fn event(source: &'static str, level: usize, text: &str) {
-    let time = DateTime::<Utc>::from(SystemTime::now())
-        .format("%H:%M:%S")
-        .to_string();
-    let text = format!("{time}  {}  {source}  {}", LEVELS[level], redact(text));
+    record(None, source, level, text);
+}
+
+fn record(
+    timestamp: Option<DateTime<chrono::FixedOffset>>,
+    source: &str,
+    level: usize,
+    message: &str,
+) {
+    let time = timestamp
+        .map(|t| t.to_utc())
+        .unwrap_or_else(|| DateTime::<Utc>::from(SystemTime::now()));
+    let safe = redact(message);
+    let text = format!(
+        "{}  {}  {source}  {:.2048}",
+        time.format("%H:%M:%S"),
+        LEVELS[level],
+        safe
+    );
     if let Ok(mut log) = LOG.lock() {
+        if let Some(t) = timestamp {
+            log.latest = Some(log.latest.map_or(t, |last| last.max(t)));
+        }
         log.push(Line {
             level,
             text,
-            remote: false,
+            remote: timestamp.is_some(),
         });
+    }
+    // Медленная запись не должна удерживать блокировку экранного журнала.
+    if let Some(archive) = ARCHIVE.read().unwrap().as_ref() {
+        archive.append(time, LEVELS[level], source, &safe);
     }
 }
 
@@ -105,20 +136,7 @@ fn remote(row: ServiceLogLine, cutoff: Option<DateTime<chrono::FixedOffset>>) {
         }
         _ => "service",
     };
-    let text = format!(
-        "{}  {}  {source}  {}",
-        timestamp.with_timezone(&Utc).format("%H:%M:%S"),
-        LEVELS[level],
-        redact(&row.message)
-    );
-    if let Ok(mut log) = LOG.lock() {
-        log.latest = Some(log.latest.map_or(timestamp, |t| t.max(timestamp)));
-        log.push(Line {
-            level,
-            text,
-            remote: true,
-        });
-    }
+    record(Some(timestamp), source, level, &row.message);
 }
 
 async fn stream(pipe: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> std::io::Result<()> {
@@ -159,6 +177,32 @@ async fn stream(pipe: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> std::io::Re
     Ok(())
 }
 
+pub fn open_archive(ui: &Preview, store: &nothing_vpn_storage::Store) {
+    let j = ui.global::<Journal>();
+    match Archive::open(store.logs_directory()) {
+        Ok(archive) => {
+            j.set_directory(archive.directory.to_string_lossy().as_ref().into());
+            *ARCHIVE.write().unwrap() = Some(archive);
+            archive_status(&j);
+        }
+        Err(_) => j.set_archive_error("Не удалось запустить запись архива.".into()),
+    }
+}
+
+pub fn stop_archive() {
+    let archive = ARCHIVE.write().unwrap().take();
+    if let Some(archive) = archive {
+        archive.finish();
+    }
+}
+
+fn archive_status(j: &Journal) {
+    if let Some(archive) = ARCHIVE.read().unwrap().as_ref() {
+        j.set_archiving(archive.enabled());
+        j.set_archive_error(archive.error().unwrap_or_default().into());
+    }
+}
+
 pub fn start() {
     event("app", 2, "Клиент запущен.");
     if std::thread::Builder::new()
@@ -191,6 +235,16 @@ pub fn bind(ui: &Preview) {
     ui.global::<Journal>().on_command(move |cmd| {
         let Some(ui) = weak.upgrade() else { return };
         let j = ui.global::<Journal>();
+        if cmd == "archive" {
+            if let Some(archive) = ARCHIVE.write().unwrap().as_mut() {
+                archive.toggle();
+            }
+            archive_status(&j);
+            return;
+        }
+        if cmd == "refresh" {
+            archive_status(&j);
+        }
         let Ok(mut log) = LOG.lock() else { return };
         if cmd == "clear" {
             log.clear(false);

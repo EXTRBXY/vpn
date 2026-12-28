@@ -8,6 +8,7 @@ mod model;
 mod preferences;
 mod profiles;
 mod settings;
+pub use settings::normalize_path as normalize_app_path;
 mod subscriptions;
 mod vless;
 pub use feed::{Feed, HttpClient, SubscriptionClient};
@@ -121,6 +122,9 @@ impl Store {
 
     pub fn current_user() -> Result<Self> {
         Ok(Self::new(windows::user_root()?))
+    }
+    pub fn logs_directory(&self) -> PathBuf {
+        self.root.join("logs")
     }
     pub fn snapshot(&self) -> Result<Snapshot> {
         Snapshot::read(&self.root)
