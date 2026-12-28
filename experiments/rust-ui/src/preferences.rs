@@ -108,7 +108,9 @@ fn collect(o: &Options, mut s: AppState) -> Result<AppState> {
         CloseBehavior::Exit
     };
     s.debug_logs = o.get_debug();
-    s.sing_box_log_level = LEVELS[o.get_level() as usize];
+    s.sing_box_log_level = *LEVELS
+        .get(o.get_level() as usize)
+        .ok_or(Error::Invalid("Выберите уровень журнала."))?;
     s.dns_mode = if o.get_doh() {
         DnsMode::Doh
     } else {
@@ -190,27 +192,23 @@ fn edit(o: &Options, cmd: &str, i: usize, s: &mut AppState, store: &Store) -> Re
             s.domain_exceptions = clone.domain_exceptions;
             o.set_domain("".into());
         }
-        "domain-toggle" | "domain-scope" | "domain-remove" => {
+        "domain-toggle" | "domain-scope-all" | "domain-scope-exact" | "domain-remove" => {
             let v = s.domain_exceptions.get_mut(i).ok_or(Error::Superseded)?;
             match cmd {
                 "domain-toggle" => v.enabled = !v.enabled,
-                "domain-scope" => v.include_subdomains = !v.include_subdomains,
+                "domain-scope-all" => v.include_subdomains = true,
+                "domain-scope-exact" => v.include_subdomains = false,
                 _ => {
                     s.domain_exceptions.remove(i);
                 }
             }
         }
-        "rule-toggle" | "rule-action" | "rule-remove" => {
+        "rule-toggle" | "rule-action-block" | "rule-action-direct" | "rule-remove" => {
             let v = s.user_rule_sets.get_mut(i).ok_or(Error::Superseded)?;
             match cmd {
                 "rule-toggle" => v.enabled = !v.enabled,
-                "rule-action" => {
-                    v.action = if v.action == RuleAction::Block {
-                        RuleAction::Direct
-                    } else {
-                        RuleAction::Block
-                    }
-                }
+                "rule-action-block" => v.action = RuleAction::Block,
+                "rule-action-direct" => v.action = RuleAction::Direct,
                 _ if v.builtin_id.is_none() => {
                     s.user_rule_sets.remove(i);
                 }

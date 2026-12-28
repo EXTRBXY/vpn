@@ -914,6 +914,19 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     options.invoke_command("preset".into(), 0);
                     options.set_domain("example.org".into());
                     options.invoke_command("domain-add".into(), 0);
+                    // Повторный выбор того же пункта не переключает значение обратно.
+                    for _ in 0..2 {
+                        options.invoke_command("domain-scope-all".into(), 0);
+                        assert!(options.get_domains().row_data(0).unwrap().alternate);
+                        options.invoke_command("rule-action-block".into(), 0);
+                        assert!(options.get_rules().row_data(0).unwrap().alternate);
+                    }
+                    for _ in 0..2 {
+                        options.invoke_command("domain-scope-exact".into(), 0);
+                        assert!(!options.get_domains().row_data(0).unwrap().alternate);
+                        options.invoke_command("rule-action-direct".into(), 0);
+                        assert!(!options.get_rules().row_data(0).unwrap().alternate);
+                    }
                     options.invoke_command("save".into(), 0);
                 }
                 16 => {
@@ -922,6 +935,11 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     assert_eq!(s.tun_mtu, 1420);
                     assert_eq!(s.doh_server, "1.1.1.1");
                     assert_eq!(s.domain_exceptions.len(), 1);
+                    assert!(!s.domain_exceptions[0].include_subdomains);
+                    assert_eq!(
+                        s.user_rule_sets[0].action,
+                        nothing_vpn_storage::RuleAction::Direct
+                    );
                     assert_eq!(s.mode, Mode::Tun);
                     let o = ui.global::<crate::Options>();
                     o.set_mtu("1234".into());
@@ -992,7 +1010,7 @@ pub fn sample(ui: &Preview) {
             }
             .into(),
         );
-        lib.set_link("test-value-hidden".into());
+        lib.set_link(format!("https://example.invalid/{}", "a".repeat(160)).into());
         lib.set_detail(
             if ui.get_page() == 7 {
                 "Вручную"

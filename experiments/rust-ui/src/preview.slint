@@ -2,7 +2,7 @@ import { Colors, Brand, NavButton, Panel, Item, Divider } from "controls.slint";
 import { Lake } from "lake.slint";
 import { LibraryPanel, Library, Pill } from "library.slint";
 import { Options, SettingsPanel, JournalPanel, Updates } from "panels.slint";
-import { ListView } from "std-widgets.slint";
+import { ListView, Palette } from "std-widgets.slint";
 
 export component Preview inherits Window {
     title: Library.live || Library.active ? "Nothing VPN" : "Nothing VPN  ·  Демо";
@@ -36,6 +36,8 @@ export component Preview inherits Window {
     callback check-service();
     in-out property <bool> empty;
     in-out property <bool> dark <=> Colors.dark;
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     in-out property <int> page: 0;
     changed page => { if (root.page != 2 && Options.discovering) { Options.command("stop-search", 0); } }
     in-out property <int> selected: 0;

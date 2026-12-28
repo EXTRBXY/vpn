@@ -134,3 +134,43 @@ export component Item inherits Action {
         }
     }
 }
+
+// Текст может быть шире видимой области, но никогда не влияет на размеры формы.
+// Сдвигаем только редактор по положению курсора; рамка и кнопки остаются неподвижны.
+export component ClippedEditor inherits Rectangle {
+    in-out property <string> text <=> editor.text;
+    in property <string> hint;
+    in property <string> label;
+    in property <InputType> input-type: InputType.text;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    out property <bool> has-focus: editor.has-focus;
+    callback edited();
+    min-width: 0px;
+    clip: true;
+    forward-focus: editor;
+    private property <length> offset: 0px;
+
+    if root.text == "": Text {
+        text: root.hint; color: Colors.secondary; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+    editor := TextInput {
+        width: max(parent.width, self.preferred-width + self.text-cursor-width);
+        height: parent.height; y: 0px;
+        x: -min(max(0px, root.offset), max(0px, self.width - parent.width));
+        single-line: true; color: Colors.text; font-size: root.font-size;
+        input-type: root.input-type;
+        vertical-alignment: center; enabled: root.enabled;
+        accessible-label: root.label;
+        cursor-position-changed(position) => {
+            if (position.x < -self.x) {
+                root.offset = position.x;
+            } else if (position.x + self.text-cursor-width > -self.x + root.width) {
+                root.offset = position.x + self.text-cursor-width - root.width;
+            }
+        }
+        edited => { root.edited(); }
+    }
+}

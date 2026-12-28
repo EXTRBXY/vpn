@@ -84,6 +84,29 @@ jobs:
         shell: pwsh
         run: |
           ./build/Build.ps1 -Target All -Implementation Rust -RuntimeAssetsDirectory artifacts/runtime -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: UI regression snapshots
+        shell: pwsh
+        run: |
+          $client = Join-Path $PWD 'artifacts/rust-preview/publish/win-x64/NothingVpn.Desktop.Wpf.exe'
+          $dir = Join-Path $PWD 'artifacts/ui-previews'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          foreach ($case in @('feed', 'settings', 'diagnostics')) {
+            foreach ($dark in @($false, $true)) {
+              $name = $case + $(if ($dark) { '-dark' } else { '-light' }) + '.png'
+              $file = Join-Path $dir $name
+              $arguments = @('--snapshot', ('"' + $file + '"'), '--page', $case, '--sample-library', '--small')
+              if ($case -eq 'settings') { $arguments += @('--section', '1') }
+              if ($dark) { $arguments += '--dark' }
+              $result = Start-Process -FilePath $client -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+              if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw "Snapshot failed: $name" }
+            }
+          }
+      - name: UI preview artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Rust-UI-previews
+          path: artifacts/ui-previews/*.png
+          if-no-files-found: error
       - name: .NET and Rust encrypted storage and single-instance parity
         shell: pwsh
         env:

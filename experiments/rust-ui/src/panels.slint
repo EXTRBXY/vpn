@@ -1,6 +1,6 @@
-import { Colors, Action, Panel, Icon, NavButton } from "controls.slint";
+import { Colors, Action, Panel, Icon, NavButton, ClippedEditor } from "controls.slint";
 import { Library, Pill, Field, Entry } from "library.slint";
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
 
 export global Journal {
     in-out property <bool> archiving;
@@ -133,9 +133,20 @@ component RuleItem inherits VerticalLayout {
         spacing: 5px;
         Pill { text: root.entry.active ? "Включено" : "Выключено"; primary: root.entry.active; enabled: !Library.busy;
             clicked => { Options.command(root.domain ? "domain-toggle" : "rule-toggle",root.index); } }
-        Pill { text: root.domain ? (root.entry.alternate ? "С поддоменами" : "Только домен") : (root.entry.alternate ? "Блокировать" : "Напрямую");
+        ComboBox {
+            min-width: 0px; height: 38px; horizontal-stretch: 1;
+            model: root.domain ? ["Только домен", "С поддоменами"] : ["Напрямую", "Блокировать"];
+            accessible-label: root.domain ? "Область исключения" : "Действие правила";
+            current-index: root.entry.alternate ? 1 : 0;
             enabled: !Library.busy;
-            clicked => { Options.command(root.domain ? "domain-scope" : "rule-action",root.index); } }
+            selected => {
+                if (self.current-index == 0 || self.current-index == 1) {
+                    Options.command(root.domain
+                        ? (self.current-index == 1 ? "domain-scope-all" : "domain-scope-exact")
+                        : (self.current-index == 1 ? "rule-action-block" : "rule-action-direct"), root.index);
+                }
+            }
+        }
         NavButton { glyph: "\u{E74D}"; label: "Удалить"; enabled: !Library.busy && !Options.refreshing;
             clicked => { Options.command(root.domain ? "domain-remove" : "rule-remove",root.index); } }
     }
@@ -206,13 +217,17 @@ export component SettingsPanel inherits VerticalLayout {
         VerticalLayout {
             spacing: 8px; padding-right: 7px;
             if root.section == 1: VerticalLayout {
+                alignment: start;
                 spacing: 6px;
                 Switch { title: "Тёмная тема"; active <=> root.dark; }
                 Switch { title: "При закрытии сворачивать в трей"; active <=> Options.to-tray; }
                 Switch { title: "Отладочные сообщения"; active <=> Options.debug; }
-                Hint { text: "Уровень журнала sing-box"; }
-                Link { title: "Записывать от"; value: Options.levels[Options.level]; enabled: !Library.busy;
-                    clicked => { Options.level = Math.mod(Options.level+1,7); } }
+                Hint { text: "Уровень журнала sing-box"; height: 18px; }
+                ComboBox {
+                    model: Options.levels; current-index <=> Options.level;
+                    accessible-label: "Уровень журнала sing-box";
+                    height: 38px; min-width: 0px; enabled: !Library.busy;
+                }
                 Hint { text: "Сетевые параметры применяются при следующем подключении."; }
                 Pill { text: "Выйти из Nothing VPN"; clicked => { Library.dispatch("close", -1); } }
             }
@@ -356,12 +371,20 @@ export component JournalPanel inherits VerticalLayout {
         height: 38px; spacing: 6px;
         Rectangle {
             background: Colors.surface; border-radius: 12px; horizontal-stretch: 1;
-            if Journal.query == "": Text { text: "Поиск"; x: 10px; color: Colors.secondary; vertical-alignment: center; }
-            TextInput { x: 10px; width: parent.width - 20px; single-line: true; vertical-alignment: center; color: Colors.text;
-                text <=> Journal.query; edited => { Journal.command("refresh"); } }
+            min-width: 0px; clip: true;
+            ClippedEditor {
+                x: 10px; width: max(0px, parent.width - 20px); height: parent.height;
+                hint: "Поиск"; label: "Поиск в журнале";
+                text <=> Journal.query; edited => { Journal.command("refresh"); }
+            }
         }
-        Pill { text: "От " + Options.levels[Journal.minimum]; width: 88px;
-            clicked => { Journal.minimum = Math.mod(Journal.minimum+1,7); Journal.command("refresh"); } }
+        ComboBox {
+            min-width: 0px; preferred-width: 112px; horizontal-stretch: 0; height: 38px;
+            model: ["От trace", "От debug", "От info", "От warn", "От error", "От fatal", "От panic"];
+            current-index <=> Journal.minimum;
+            accessible-label: "Минимальный уровень журнала";
+            selected => { Journal.command("refresh"); }
+        }
     }
     Panel {
         vertical-stretch: 1;

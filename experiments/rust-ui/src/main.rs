@@ -26,6 +26,7 @@ slint::slint! {
     export { Options, Journal, Updates, RuleRow } from "panels.slint";
     export { Preview } from "preview.slint";
     export { Library, Entry } from "library.slint";
+    export { FieldCheck } from "ui-checks.slint";
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -123,6 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         encoder.set_color(png::ColorType::Rgba);
         encoder.write_header()?.write_image_data(frame.as_bytes())?;
     } else if args.iter().any(|arg| arg == "--smoke-test") {
+        verify_field_layout()?;
         ui.show()?;
         ui.window().take_snapshot()?;
         ui.set_connected(false);
@@ -210,6 +212,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+// Прогоняем реальный компонент ввода при минимальном размере окна, с маской и без.
+fn verify_field_layout() -> Result<(), Box<dyn std::error::Error>> {
+    let check = FieldCheck::new()?;
+    let value = format!("https://example.invalid/{}", "a".repeat(1024));
+    check.set_value(value.as_str().into());
+    for width in [360., 410.] {
+        check
+            .window()
+            .set_size(slint::LogicalSize::new(width, 120.));
+        for dark in [false, true] {
+            check.set_dark(dark);
+            for reveal in [false, true] {
+                check.set_show(reveal);
+                let frame = check.window().take_snapshot()?;
+                assert!(frame.width() > 0 && frame.height() > 0);
+                assert!(check.get_layout_valid(), "Long input overflowed its field");
+                assert_eq!(check.get_value().as_str(), value);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn sample_panels(ui: &Preview) {
     use nothing_vpn_storage::{AppState, DomainException, RuleAction, RuleSet};
     let mut state = AppState::default();

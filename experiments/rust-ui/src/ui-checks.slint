@@ -1,0 +1,21 @@
+import { Field } from "library.slint";
+import { Colors } from "controls.slint";
+
+// Только синтетическая проверка размеров через штатный --smoke-test, без хранилища и VPN.
+export component FieldCheck inherits Window {
+    title: "Input bounds test";
+    preferred-width: 360px;
+    preferred-height: 120px;
+    min-width: 360px;
+    background: Colors.canvas;
+    default-font-family: "Segoe UI";
+    in-out property <bool> dark <=> Colors.dark;
+    in-out property <string> value <=> field.value;
+    in-out property <bool> show <=> field.show;
+    out property <bool> layout-valid: field.width <= root.width - 40px && field.content-bounded;
+    VerticalLayout {
+        padding-left: 20px; padding-right: 20px;
+        padding-top: 20px; padding-bottom: 20px;
+        field := Field { title: "Адрес подписки"; hint: "https://…"; secret: true; }
+    }
+}

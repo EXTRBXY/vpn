@@ -1,4 +1,4 @@
-import { Action, Colors, Panel, NavButton, Icon } from "controls.slint";
+import { Action, Colors, Panel, NavButton, Icon, ClippedEditor } from "controls.slint";
 import { ListView } from "std-widgets.slint";
 
 export struct Entry { title: string, detail: string }
@@ -54,42 +54,47 @@ export component Field inherits VerticalLayout {
     in property <string> title;
     in property <string> hint;
     in property <bool> secret;
-    in-out property <string> value <=> editor.text;
-    private property <bool> show;
+    in-out property <string> value <=> viewport.text;
+    in-out property <bool> show;
+    // Диагностика геометрии, используемая smoke-test с длинной тестовой строкой.
+    out property <bool> content-bounded: body.width <= root.width
+        && viewport.x >= 0px && viewport.width >= 1px
+        && viewport.x + viewport.width <= body.width - (root.secret ? 84px : 0px);
+    min-width: 0px;
     spacing: 5px;
     height: 66px;
-    Text { text: root.title; height: 18px; color: Colors.secondary; font-size: 13px; }
-    Rectangle {
+    Text {
+        text: root.title; height: 18px; color: Colors.secondary; font-size: 13px;
+        overflow: elide;
+    }
+    body := Rectangle {
+        min-width: 0px; clip: true;
         border-radius: 12px; background: Colors.surface;
-        border-width: editor.has-focus ? 1px : 0px;
+        border-width: viewport.has-focus ? 1px : 0px;
         border-color: Colors.blue;
-        HorizontalLayout {
-            padding-left: 12px; padding-right: 4px; spacing: 4px;
-            Rectangle {
-                clip: true;
-                horizontal-stretch: 1;
-                if root.value == "": Text {
-                    color: Colors.secondary; font-size: 13px; text: root.hint;
-                    vertical-alignment: center; overflow: elide;
-                }
-                editor := TextInput {
-                    width: parent.width; height: parent.height;
-                    single-line: true; color: Colors.text; font-size: 14px;
-                    input-type: root.secret && !root.show ? password : text;
-                    vertical-alignment: center;
-                    enabled: !Library.busy;
-                    accessible-label: root.title;
-                }
-            }
-            if root.secret: NavButton {
-                glyph: root.show ? "\u{ED1A}" : "\u{E7B3}";
-                label: root.show ? "Скрыть" : "Показать";
-                clicked => { root.show = !root.show; }
-            }
-            if root.secret: NavButton {
-                label: "Вставить из буфера"; glyph: "\u{E77F}"; enabled: !Library.busy;
-                clicked => { Library.dispatch("paste", -1); }
-            }
+        // Фиксированные места под действия; ширина строки (в том числе маски)
+        // не участвует в расчёте полей или ширины окна.
+        viewport := ClippedEditor {
+            x: 12px; y: 1px; height: max(0px, parent.height - 2px);
+            width: max(0px, parent.width - (root.secret ? 96px : 24px));
+            hint: root.hint;
+            label: root.title;
+            input-type: root.secret && !root.show ? password : text;
+            enabled: !Library.busy;
+        }
+        if root.secret: NavButton {
+            x: parent.width - 80px; y: (parent.height - self.height) / 2;
+            width: 36px; height: 36px;
+            glyph: root.show ? "\u{ED1A}" : "\u{E7B3}";
+            label: root.show ? "Скрыть" : "Показать";
+            enabled: !Library.busy;
+            clicked => { root.show = !root.show; }
+        }
+        if root.secret: NavButton {
+            x: parent.width - 40px; y: (parent.height - self.height) / 2;
+            width: 36px; height: 36px;
+            label: "Вставить из буфера"; glyph: "\u{E77F}"; enabled: !Library.busy;
+            clicked => { Library.dispatch("paste", -1); }
         }
     }
 }
