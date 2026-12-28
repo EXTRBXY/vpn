@@ -1,17 +1,17 @@
-import { Colors, Brand, NavButton, Panel, Item, Divider } from "controls.slint";
-import { Lake } from "lake.slint";
+import { Colors, Measure, Brand, NavButton, Panel, Item, Divider } from "controls.slint";
+import { HomeDashboard } from "home.slint";
 import { LibraryPanel, Library, Pill } from "library.slint";
 import { Options, SettingsPanel, JournalPanel, Updates } from "panels.slint";
 import { ListView, Palette } from "std-widgets.slint";
 
 export component Preview inherits Window {
     title: Library.live || Library.active ? "Nothing VPN" : "Nothing VPN  ·  Демо";
-    preferred-width: 360px;
-    preferred-height: 514px;
+    preferred-width:960px;
+    preferred-height:672px;
     min-width: 360px;
     min-height: 514px;
     background: Colors.canvas;
-    default-font-family: "Segoe UI";
+    default-font-family:"IBM Plex Sans";
     default-font-size: 14px;
 
     in-out property <bool> connected;
@@ -53,8 +53,9 @@ export component Preview inherits Window {
     private property <[string]> modes: ["Прокси", "TUN · Весь трафик", "TUN · Приложения"];
     private property <[string]> pages: ["Главная", "Профили", "Настройки", "Диагностика", "Режим"];
     private property <[string]> icons: ["\u{E80F}", "\u{E968}", "\u{E713}", "\u{E9D9}"];
-    private property <string> current: empty ? "Нет профилей" : selected < 0 ? "Выбрать" : profiles[selected];
-    private property <bool> compact: self.height < 540px;
+    private property <string> current:empty?"Нет профилей":selected<0||selected>=profiles.length?"Выбрать профиль":profiles[selected];
+    private property <bool> wide:root.width>=800px;
+    private property <bool> compact:root.width<540px;
     private property <bool> library-page: page >= 5 || (page == 1 && Library.active);
     Timer {
         interval: 5s;
@@ -100,82 +101,58 @@ export component Preview inherits Window {
     VerticalLayout {
         x: 0; y: 0;
         width: root.width; height: root.height;
-        padding-left: 20px; padding-right: 20px;
-        padding-top: 16px; padding-bottom: 15px;
-        spacing: 10px;
+        padding-left:root.wide?Measure.gutter:Measure.compact-gutter;
+        padding-right:root.wide?Measure.gutter:Measure.compact-gutter;
+        padding-top:16px;padding-bottom:12px;spacing:12px;
         HorizontalLayout {
-            height: 40px;
-            padding-left: 4px;
-            Brand { }
+            height:44px;
+            spacing:4px;
+            Brand { expanded:root.wide; }
             Rectangle { horizontal-stretch: 1; }
             for glyph[index] in root.icons: NavButton {
-                glyph: glyph; label: root.pages[index];
+                glyph:glyph;label:index==3?"Журнал":root.pages[index];show-label:root.wide;
                 enabled: (!Library.live || Library.active) && !root.quitting && (!Library.busy || Library.network) && root.page < 7;
                 selected: root.page == index || (root.page == 4 && index == 0) || (root.page >= 5 && index == 1);
                 clicked => { root.page = index; }
             }
         }
 
-        if root.page == 0: VerticalLayout {
-            Rectangle { vertical-stretch: 1; }
-            Lake {
-                compact: root.compact;
-                online: root.connected && !root.proxy-missing && !root.uncertain;
-                enabled: root.can-toggle;
-                clicked => { root.toggle(); }
-            }
-            Rectangle { height: root.compact ? 8px : 14px; }
-            Text {
-                height: 34px;
-                text: Library.active ? (root.quitting ? "Завершение…" : root.working ? (root.connected ? "Отключение…" : "Подключение…") :
-                    root.uncertain ? "Нет связи со службой" : root.proxy-missing ? "Прокси не настроен" :
-                    root.connected ? "VPN подключён" : "VPN отключён") : root.local-data ? (root.connected ? "Демо-подключение" : "Просмотр профилей") :
-                    root.connected ? "VPN подключён" : "VPN отключён";
-                font-size: 23px; font-weight: 600; color: Colors.text;
-                horizontal-alignment: center; vertical-alignment: center;
-            }
-            Text {
-                height: Library.active && root.connection-note != "" ? 40px : 26px;
-                wrap: word-wrap;
-                text: Library.active ? (root.connection-note != "" ? root.connection-note :
-                    root.connected ? "Нажмите для отключения" : root.empty ? "Добавьте профиль VLESS" :
-                    root.selected < 0 ? "Выберите профиль" : "Нажмите для подключения") :
-                    root.empty ? (root.local-data ? "Нет сохранённых профилей" : "Выберите тестовый профиль") :
-                    root.selected < 0 ? "Выберите профиль" :
-                    root.connected ? root.current + "  ·  " + root.modes[root.mode] :
-                    root.local-data ? "Нажмите для демонстрации" : "Нажмите для подключения";
-                overflow: elide;
-                font-size: 14px; color: Colors.secondary;
-                horizontal-alignment: center; vertical-alignment: center;
-            }
-            Rectangle { min-height: 14px; vertical-stretch: 1; }
-            Panel {
-                height: 125px;
-                VerticalLayout {
-                    padding: 6px;
-                    Item {
-                        title: "Профиль"; value: Library.active && root.connected ? root.session-name : root.current; glyph: "\u{E774}";
-                        enabled: !root.locked && !Library.busy;
-                        clicked => { root.page = 1; }
-                    }
-                    HorizontalLayout { padding-left: 49px; padding-right: 14px; Divider {} }
-                    Item {
-                        title: "Режим"; value: root.modes[Library.active && root.connected ? root.session-mode : root.mode]; glyph: "\u{E8AB}";
-                        enabled: !root.locked && !Library.busy;
-                        clicked => { root.page = 4; }
-                    }
+        Divider {}
+        if root.page==0:HomeDashboard {
+            vertical-stretch:1;
+            status:root.quitting?"Завершение…":root.working?(root.connected?"Отключение…":"Подключение…"):
+                root.uncertain?"Нет связи со службой":root.proxy-missing?"Прокси неактивен":root.connected?"Подключено":"Отключено";
+            note:Library.active&&root.connection-note!=""?root.connection-note:
+                root.working||root.uncertain||root.proxy-missing?"":root.connected?(Library.live?"":"Демонстрационное состояние"):
+                root.empty?"Добавьте профиль VLESS":root.selected<0?"Выберите профиль":"";
+            phase:root.uncertain||root.proxy-missing?3:root.working?(root.connected?4:1):root.connected?2:0;
+            active-profile:Library.active&&root.connected&&root.session-name!=""?root.session-name:root.current;
+            distinct-session:Library.active&&root.connected&&root.session-name!=""&&root.session-name!=root.current;
+            current-mode:Library.active&&root.connected?root.session-mode:root.mode;
+            online:root.connected;working:root.working||root.quitting;
+            can-toggle:root.can-toggle;
+            can-select:!root.locked&&!Library.busy&&!root.loading;
+            selected:root.selected;
+            dns:root.local-data?root.saved-dns:"8.8.8.8";
+            rules:root.local-data?root.saved-rules:3;
+            profiles:Library.active?Library.profiles:[];
+            profile-names:root.empty?[]:root.profiles;
+            quotas:Library.active?Library.quotas:[];
+            power=>{root.toggle();}
+            mode(i)=>{
+                if(!root.locked&&!Library.busy&&i>=0&&i<root.modes.length&&i!=root.mode){
+                    if(Library.active){Library.dispatch("mode",i);}else{root.mode=i;}
                 }
             }
-            Rectangle { height: root.compact ? 6px : 12px; }
-            HorizontalLayout {
-                height: 24px; alignment: center; spacing: 12px;
-                Text {
-                    text: "DNS  " + (root.local-data ? root.saved-dns : "8.8.8.8");
-                    max-width: 190px; overflow: elide; font-size: 12px; color: Colors.secondary; vertical-alignment: center;
+            choose(i)=>{
+                if(!root.locked&&!Library.busy&&i>=0){
+                    if(Library.active){Library.dispatch("select",i);}
+                    else if(i<root.profiles.length){root.selected=i;}
                 }
-                Text { text: "·"; color: Colors.secondary; vertical-alignment: center; }
-                Text { text: "Правила  " + (root.local-data ? root.saved-rules : 3); font-size: 12px; color: Colors.secondary; vertical-alignment: center; }
             }
+            open-profiles=>{root.page=1;}
+            open-subs=>{root.page=Library.active?6:5;}
+            open-settings(i)=>{Options.section=i;root.page=2;}
         }
 
         if root.library-page: LibraryPanel { page <=> root.page; selected: root.selected; }
@@ -183,7 +160,7 @@ export component Preview inherits Window {
         if root.page == 3 && Library.active: JournalPanel { status: root.service-message; checking: root.checking; check => { root.check-service(); } }
         if root.page != 0 && !root.library-page && !(Library.active && (root.page == 2 || root.page == 3)): VerticalLayout {
             padding-top: 20px; spacing: 16px;
-            Text { text: root.pages[root.page]; font-size: 23px; font-weight: 600; color: Colors.text; height: 34px; }
+            Text { text: root.pages[root.page]; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
             if root.page == 1 && !root.empty: Panel {
                 height: min(root.profiles.length, 4) * 56px + 12px;
                 ListView {
@@ -274,6 +251,9 @@ export component Preview inherits Window {
             Rectangle { vertical-stretch: 1; }
         }
 
+        if root.page==0 && Library.notice!="" && !Library.network: Text {
+            text:Library.notice;color:Colors.secondary;font-size:12px;wrap:word-wrap;overflow:elide;max-height:34px;
+        }
         if Library.network && !root.library-page: Pill {
             text: "Обновление подписок · Остановить";
             clicked => { Library.dispatch("stop",-1); }

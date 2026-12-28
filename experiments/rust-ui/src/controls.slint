@@ -1,106 +1,179 @@
+import "fonts/IBMPlexSans_400Regular.ttf";
+import "fonts/IBMPlexSans_700Bold.ttf";
+import "fonts/DMMono_400Regular.ttf";
+
+// Один набор токенов для всех экранов, на основе согласованного дизайн-стенда.
 export global Colors {
     in-out property <bool> dark;
-    out property <color> canvas: dark ? #1c282b : #f3f4f0;
-    out property <color> surface: dark ? #253337 : #fbfcf9;
-    out property <color> text: dark ? #dce8e7 : #2c4043;
-    out property <color> secondary: dark ? #a9bcbb : #586d6e;
-    out property <color> line: dark ? #344649 : #e3e8e4;
-    out property <color> hover: dark ? #314347 : #eaf0ec;
-    out property <color> active: dark ? #324a4d : #dfeae5;
-    out property <color> blue: dark ? #a6ccca : #456d70;
-    out property <color> green: dark ? #90cdb7 : #327863;
+    out property <color> canvas: dark ? #121719 : #efeee8;
+    out property <color> surface: dark ? #1a2123 : #e6e5df;
+    out property <color> text: dark ? #edf1ed : #192426;
+    out property <color> secondary: dark ? #a0adae : #5c6869;
+    out property <color> line: dark ? #344347 : #bdc5c1;
+    out property <color> subtle: dark ? #263135 : #d2d7d1;
+    out property <color> hover: dark ? #253235 : #dde1db;
+    out property <color> active: dark ? #203c3a : #dbe4ff;
+    out property <color> blue: dark ? #b7efe8 : #2850c9;
+    out property <color> green: blue;
+    out property <color> on-accent: dark ? #122827 : #ffffff;
+    out property <color> warning: dark ? #f5b676 : #a74916;
+    out property <color> outline: dark ? #607477 : #747f7d;
+    out property <color> disabled: dark ? #6e7c7d : #7e8782;
 }
 
-export component Icon inherits Text {
-    font-family: "Segoe MDL2 Assets";
-    font-size: 17px;
-    color: Colors.secondary;
-    vertical-alignment: center;
-    horizontal-alignment: center;
-    accessible-role: none;
+export global Measure {
+    out property <length> gutter: 24px;
+    out property <length> compact-gutter: 16px;
+    out property <length> control: 40px;
+    out property <length> primary: 44px;
+    out property <length> inset: 4px;
+    out property <length> row: 48px;
+    out property <length> toggle-w: 44px;
+    out property <length> toggle-h: 24px;
+    out property <length> toggle-thumb: 16px;
+    out property <length> focus-width: 2px;
+}
+
+export component Caption inherits Text {
+    font-size:12px;
+    color:Colors.secondary;
+    vertical-alignment:center;
+    overflow:elide;
+}
+export component Code inherits Caption {
+    font-family:"DM Mono";
+    font-size:11px;
+}
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> title;
+    spacing:8px;
+    height:24px;
+    Text { text:root.title; font-size:12px; font-weight:700; color:Colors.text; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
+}
+
+// Все символы — оригинальная векторная геометрия на общей сетке 24×24.
+// Старые коды остаются лишь как стабильные идентификаторы существующих элементов.
+export component Icon inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size:18px;
+    in property <color> ink:Colors.secondary;
+    accessible-role:none;
+    Path {
+        x:(parent.width - self.width)/2; y:(parent.height - self.height)/2;
+        width:root.font-size;height:root.font-size;
+        viewbox-width:24;viewbox-height:24;stroke:root.ink;stroke-width:1.55px;
+        stroke-line-cap:round;stroke-line-join:round;
+        commands:
+            root.text == "\u{E80F}" ? "M3 11 L12 3 L21 11 M6 9 V21 H10 V15 H14 V21 H18 V9" :
+            root.text == "\u{E968}" ? "M4 5 H20 V20 H4 Z M8 5 V2 M16 5 V2 M8 10 H16 M8 14 H16 M8 18 H13" :
+            root.text == "\u{E713}" ? "M10 3 H14 L15 6 L18 7 L21 6 L22 10 L20 12 L22 14 L21 18 L18 17 L15 18 L14 21 H10 L9 18 L6 17 L3 18 L2 14 L4 12 L2 10 L3 6 L6 7 L9 6 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9" :
+            root.text == "\u{E9D9}" ? "M3 3 H21 V21 H3 Z M6 16 L9 10 L12 14 L15 7 L18 11" :
+            root.text == "\u{E708}" ? "M12 3 A9 9 0 1 0 21 12 A7 7 0 0 1 12 3 Z" :
+            root.text == "\u{E70F}" ? "M4 16 L16 4 L20 8 L8 20 L3 21 Z M14 6 L18 10" :
+            root.text == "\u{E710}" ? "M12 4 V20 M4 12 H20" :
+            root.text == "\u{E71D}" ? "M4 4 H20 V14 H4 Z M12 14 V19 M7 19 H17 M9 10 H15" :
+            root.text == "\u{E72B}" ? "M20 12 H4 M4 12 L11 5 M4 12 L11 19" :
+            root.text == "\u{E72C}" ? "M20 9 A8 8 0 0 0 6 6 L3 9 M3 9 V3 M3 9 H9 M4 15 A8 8 0 0 0 18 18 L21 15 M21 15 V21 M21 15 H15" :
+            root.text == "\u{E72E}" ? "M6 10 H18 V21 H6 Z M9 10 V7 A3 3 0 0 1 15 7 V10" :
+            root.text == "\u{E73E}" ? "M4 12 L9 17 L20 6" :
+            root.text == "\u{E74D}" ? "M4 6 H20 M7 6 L8 21 H16 L17 6 M9 6 V3 H15 V6 M10 10 V17 M14 10 V17" :
+            root.text == "\u{E76C}" ? "M9 5 L16 12 L9 19" :
+            root.text == "\u{E774}" ? "M4 4 H20 V10 H4 Z M4 14 H20 V20 H4 Z M7 7 H9 M7 17 H9 M13 7 H17 M13 17 H17" :
+            root.text == "\u{E77F}" ? "M8 5 H4 V21 H20 V5 H16 M8 3 H16 V7 H8 Z M8 12 H16 M8 16 H14" :
+            root.text == "\u{E7A7}" ? "M4 10 H15 A5 5 0 0 1 15 20 H10 M4 10 L10 4 M4 10 L10 16" :
+            root.text == "\u{E7B3}" ? "M2 12 Q12 1 22 12 Q12 23 2 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9" :
+            root.text == "\u{ED1A}" ? "M2 12 Q12 1 22 12 Q12 23 2 12 Z M3 3 L21 21" :
+            root.text == "\u{E7E8}" ? "M10 3 H4 V21 H10 M10 12 H21 M17 8 L21 12 L17 16" :
+            root.text == "\u{E839}" ? "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 H21 M12 3 Q5 12 12 21 Q19 12 12 3" :
+            root.text == "\u{E895}" ? "M4 16 V21 H20 V16 M12 3 V16 M7 11 L12 16 L17 11" :
+            root.text == "\u{E8AB}" ? "M3 12 H9 L14 5 H20 M9 12 L14 19 H20 M17 2 L20 5 L17 8 M17 16 L20 19 L17 22" :
+            root.text == "\u{E8BC}" ? "M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z" :
+            root.text == "\u{E8E5}" ? "M3 5 H10 L12 8 H21 V20 H3 Z M6 12 H18" :
+            root.text == "\u{E8F7}" ? "M4 3 H20 V21 H4 Z M8 8 H16 M8 12 H16 M8 16 H14" :
+            root.text == "\u{E8FD}" ? "M4 5 H20 M4 12 H20 M4 19 H20 M8 3 V7 M15 10 V14 M10 17 V21" :
+            "";
+    }
 }
 
 export component Action inherits Rectangle {
     in property <string> label;
-    in property <bool> enabled: true;
-    out property <bool> hover: touch.has-hover && enabled;
-    out property <bool> down: touch.pressed && enabled;
+    in property <bool> enabled:true;
+    in property <bool> keyboard-enabled:true;
+    in property <color> focus-color:Colors.blue;
+    out property <bool> hover:touch.has-hover && enabled;
+    out property <bool> down:(touch.pressed || key-held) && enabled;
+    private property <bool> key-held:false;
     callback clicked;
-    forward-focus: keyboard;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-enabled: enabled;
-    accessible-action-default => { if (root.enabled) { root.clicked(); } }
-
+    forward-focus:keyboard;
+    accessible-role:button;
+    accessible-label:label;
+    accessible-enabled:enabled;
+    accessible-action-default=>{if(root.enabled){root.clicked();}}
     @children
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
+    touch:=TouchArea {
+        enabled:root.enabled;
+        mouse-cursor:root.enabled?pointer:default;
+        clicked=>{if(root.keyboard-enabled){keyboard.focus();}root.clicked();}
     }
-    keyboard := FocusScope {
-        width: 0;
-        enabled: root.enabled;
-        key-pressed(event) => {
-            if (event.text == Key.Space || event.text == Key.Return) {
-                if (!event.repeat) { root.clicked(); }
-                return accept;
-            }
+    keyboard:=FocusScope {
+        width:0px;
+        enabled:root.enabled&&root.keyboard-enabled;
+        key-pressed(event)=>{
+            if(event.text==Key.Space||event.text==Key.Return){if(!event.repeat){root.key-held=true;}return accept;}
             return reject;
         }
+        key-released(event)=>{
+            if(event.text==Key.Space||event.text==Key.Return){if(root.key-held){root.key-held=false;root.clicked();}return accept;}
+            return reject;
+        }
+        focus-changed-event=>{if(!self.has-focus){root.key-held=false;}}
     }
-    if keyboard.has-focus && root.enabled: Rectangle {
-        border-width: 1.5px;
-        border-color: Colors.blue;
-        border-radius: root.border-radius;
+    if keyboard.has-focus&&root.enabled: Rectangle {
+        x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
+        border-width:Measure.focus-width;border-color:root.focus-color;
     }
 }
 
 export component Brand inherits HorizontalLayout {
-    spacing: 8px;
+    in property <bool> expanded;
+    spacing:8px;
     Rectangle {
-        width: 29px;
-        Rectangle {
-            width: 29px; height: 29px;
-            Rectangle {
-                x: 13px; y: 1px; width: 12px; height: 12px; border-radius: 6px;
-                background: Colors.dark ? #f1c798 : #dc9366;
-            }
-            Path {
-                width: 29px; height: 29px; viewbox-width: 29; viewbox-height: 29;
-                fill: Colors.blue;
-                commands: "M0 16 Q4 15 8 8 Q10 5 12 9 Q17 17 21 15 Q26 13 29 15 Q25 15 22 18 Q18 21 13 17 Q8 13 0 16 Z M2 20 Q8 16 15 21 Q20 25 27 20 Q21 29 13 25 Q8 21 2 20 Z";
-            }
+        width:28px;height:28px;
+        Path {
+            width:28px;height:28px;viewbox-width:30;viewbox-height:30;
+            stroke:Colors.blue;stroke-width:1.55px;
+            commands:"M3 26 L3 7 L8 7 L8 26 M22 26 L22 7 L27 7 L27 26 M1 21 L29 21 M8 8 L15 17 L22 8 M15 17 L15 21";
         }
     }
     Text {
-        text: "Nothing VPN";
-        color: Colors.text;
-        font-size: 16px;
-        font-weight: 600;
-        vertical-alignment: center;
+        text:root.expanded?"СЕТЕВОЙ КЛИЕНТ":"СЕТЬ";
+        color:Colors.text;font-size:root.expanded?19px:16px;font-weight:700;
+        vertical-alignment:center;
     }
 }
 
 export component NavButton inherits Action {
     in property <string> glyph;
     in property <bool> selected;
-    width: 40px;
-    height: 40px;
-    border-radius: 13px;
-    background: selected || self.down ? Colors.active : self.hover ? Colors.hover : transparent;
-    Icon { text: root.glyph; color: root.selected ? Colors.blue : Colors.secondary; }
+    in property <bool> show-label:false;
+    width: show-label?116px:Measure.control;
+    height:Measure.control;
+    background:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:root.selected?Colors.active:transparent;
+    Icon { x:root.show-label?12px:0px;y:0px;width:root.show-label?18px:parent.width;height:100%;text:root.glyph;ink:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.secondary; }
+    if root.show-label: Text {
+        x:38px;y:0px;height:100%;width:parent.width - 42px;
+        text:root.label;vertical-alignment:center;overflow:elide;
+        font-size:13px;font-weight:root.selected?700:400;color:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.text;
+    }
+    if root.selected: Rectangle { x:4px;y:parent.height - 2px;width:parent.width - 8px;height:2px;background:Colors.blue; }
 }
 
 export component Panel inherits Rectangle {
-    background: Colors.surface;
-    border-radius: 19px;
+    background:Colors.surface;
+    border-width:1px;
+    border-color:Colors.line;
 }
-
-export component Divider inherits Rectangle {
-    height: 1px;
-    background: Colors.line;
-}
+export component Divider inherits Rectangle { height:1px;background:Colors.line; }
 
 export component Item inherits Action {
     in property <string> glyph;
@@ -108,33 +181,130 @@ export component Item inherits Action {
     in property <string> value;
     in property <bool> choice;
     in property <bool> selected;
-    label: title + " " + value;
-    height: 56px;
-    border-radius: 13px;
-    background: self.down ? Colors.active : self.hover ? Colors.hover : transparent;
+    label:title+" "+value;
+    height:Measure.row;
+    background:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:root.selected?Colors.active:transparent;
+    Rectangle { x:0px;y:parent.height - 1px;width:100%;height:1px;background:Colors.line; }
     HorizontalLayout {
-        padding-left: 12px; padding-right: 12px;
-        spacing: 11px;
-        Icon { text: root.glyph; width: 20px; color: Colors.blue; }
+        padding-left:12px;padding-right:12px;spacing:10px;
+        Icon { text:root.glyph;width:20px;ink:root.enabled?Colors.blue:Colors.disabled; }
         Text {
-            text: root.title; color: root.choice ? Colors.text : Colors.secondary;
-            vertical-alignment: center; overflow: elide;
-            wrap: root.choice ? word-wrap : no-wrap;
-            horizontal-stretch: root.value == "" ? 1 : 0;
+            text:root.title;color:!root.enabled?Colors.disabled:root.choice?Colors.text:Colors.secondary;
+            vertical-alignment:center;overflow:elide;wrap:root.choice?word-wrap:no-wrap;
+            horizontal-stretch:root.value==""?1:0;
         }
         Text {
-            text: root.value; color: Colors.text; font-weight: 600;
-            overflow: elide; horizontal-stretch: root.value == "" ? 0 : 1;
-            horizontal-alignment: right; vertical-alignment: center;
+            text:root.value;color:root.enabled?Colors.text:Colors.disabled;font-weight:700;
+            overflow:elide;horizontal-stretch:root.value==""?0:1;horizontal-alignment:right;vertical-alignment:center;
         }
         Icon {
-            width: 16px; font-size: root.choice ? 16px : 13px;
-            color: root.choice ? Colors.green : Colors.secondary;
-            text: root.choice ? (root.selected ? "\u{E73E}" : "") : (root.enabled ? "\u{E76C}" : "\u{E72E}");
+            width:16px;font-size:root.choice?16px:13px;
+            ink:root.choice?Colors.blue:Colors.secondary;
+            text:root.choice?(root.selected?"\u{E73E}":""):(root.enabled?"\u{E76C}":"\u{E72E}");
         }
     }
 }
 
+export component Segmented inherits Rectangle {
+    in property <[string]> choices;
+    in-out property <int> choice;
+    in property <bool> enabled:true;
+    in property <bool> compact:false;
+    in property <bool> read-only-highlight:false;
+    // Для сохранённых настроек визуальное состояние меняется только после подтверждения Rust.
+    in property <bool> commit-on-click:true;
+    callback selected(int);
+    public function select-choice(i:int) {
+        if(root.enabled&&i>=0&&i<root.choices.length&&root.choice!=i){
+            if(root.commit-on-click){root.choice=i;}
+            root.selected(i);
+        }
+    }
+    forward-focus:nav-focus;
+    nav-focus:=FocusScope {
+        width:0px;enabled:root.enabled;
+        key-pressed(event)=>{
+            if(event.text==Key.LeftArrow){root.select-choice(max(0,root.choice - 1));return accept;}
+            if(event.text==Key.RightArrow){root.select-choice(min(root.choices.length - 1,root.choice+1));return accept;}
+            if(event.text==Key.Home){root.select-choice(0);return accept;}
+            if(event.text==Key.End){root.select-choice(root.choices.length - 1);return accept;}
+            return reject;
+        }
+    }
+    height:compact?32px:Measure.control;
+    border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
+    property <length> pitch:root.width/max(1,root.choices.length);
+    property <length> inset:Measure.inset;
+    property <length> thumb-w:root.pitch - 2*root.inset;
+    if root.choice>=0&&root.choice<root.choices.length: Rectangle {
+        x:root.choice*root.pitch+root.inset;y:root.inset;
+        width:root.thumb-w;height:root.height - 2*root.inset;
+        background:root.enabled||root.read-only-highlight?Colors.active:Colors.subtle;
+        animate x{duration:200ms;easing:cubic-bezier(0.20,0.75,0.30,1.0);}
+        Rectangle { x:6px;y:parent.height - 2px;width:max(0px,parent.width - 12px);height:1px;background:root.enabled||root.read-only-highlight?Colors.blue:Colors.line; }
+    }
+    for option[i] in root.choices: choice-hit:=Action {
+        x:i*root.pitch;y:0px;width:root.pitch;height:100%;label:option;enabled:root.enabled;keyboard-enabled:false;
+        accessible-role:radio-button;accessible-checked:root.choice==i;
+        Rectangle {
+            x:root.inset;y:root.inset;width:parent.width - 2*root.inset;height:parent.height - 2*root.inset;
+            background:!root.enabled?transparent:choice-hit.down?Colors.subtle:(root.choice!=i&&choice-hit.hover)?Colors.hover:transparent;
+        }
+        Text {
+            x:root.inset;y:0px;width:parent.width - 2*root.inset;height:parent.height;text:option;
+            color:root.choice==i&&(root.enabled||root.read-only-highlight)?Colors.blue:!root.enabled?Colors.disabled:Colors.text;horizontal-alignment:center;vertical-alignment:center;
+            font-size:root.compact?12px:13px;font-weight:root.choice==i?700:400;overflow:elide;
+        }
+        clicked=>{nav-focus.focus();root.select-choice(i);}
+    }
+    if nav-focus.has-focus&&root.enabled&&root.choice>=0: Rectangle {
+        x:root.choice*root.pitch+1px;y:1px;width:root.pitch - 2px;height:parent.height - 2px;
+        border-width:Measure.focus-width;border-color:Colors.blue;
+    }
+}
+
+export component Toggle inherits Action {
+    in-out property <bool> checked;
+    in property <string> title;
+    in property <bool> commit-on-click:true;
+    callback toggled();
+    label:title;accessible-role:checkbox;accessible-checked:checked;
+    height:Measure.primary;
+    Text {
+        x:0px;y:0px;height:100%;width:parent.width - Measure.toggle-w - 16px;
+        text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:13px;
+    }
+    Rectangle {
+        x:parent.width - Measure.toggle-w;y:(parent.height - Measure.toggle-h)/2;
+        width:Measure.toggle-w;height:Measure.toggle-h;border-width:1px;
+        border-color:!root.enabled?Colors.line:root.checked?Colors.blue:Colors.outline;
+        background:!root.enabled?Colors.subtle:root.down?Colors.subtle:root.hover?Colors.hover:root.checked?Colors.active:Colors.surface;
+        Rectangle {
+            x:root.checked?parent.width - self.width - Measure.inset:Measure.inset;y:(parent.height - self.height)/2;
+            width:Measure.toggle-thumb;height:Measure.toggle-thumb;background:!root.enabled?Colors.disabled:root.checked?Colors.blue:Colors.secondary;
+            animate x{duration:180ms;easing:cubic-bezier(0.20,0.75,0.30,1.0);}
+            if root.checked:Rectangle { x:(parent.width - 2px)/2;y:4px;width:2px;height:8px;background:Colors.on-accent; }
+            if !root.checked:Rectangle { x:4px;y:4px;width:8px;height:8px;border-radius:4px;border-width:1.5px;border-color:Colors.surface; }
+        }
+    }
+    clicked=>{if(root.commit-on-click){root.checked=!root.checked;}root.toggled();}
+}
+
+export component PowerButton inherits Action {
+    in property <string> text;
+    label:text;height:Measure.primary;focus-color:Colors.on-accent;
+    Path {
+        width:100%;height:100%;viewbox-width:root.width/1px;viewbox-height:root.height/1px;fit:fill;
+        fill:!root.enabled?Colors.disabled:root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue;
+        commands:"M0 0 L\{root.width/1px} 0 L\{root.width/1px} \{(root.height - 12px)/1px} L\{(root.width - 12px)/1px} \{root.height/1px} L0 \{root.height/1px} Z";
+    }
+    Path {
+        x:12px;y:(parent.height - 24px)/2;width:24px;height:24px;viewbox-width:24;viewbox-height:24;
+        stroke:Colors.on-accent;stroke-width:1.8px;stroke-line-cap:round;
+        commands:"M12 2 L12 11 M6.8 5 A9 9 0 1 0 17.2 5";
+    }
+    Text { x:44px;y:0px;width:parent.width - 56px;height:100%;text:root.text;vertical-alignment:center;font-weight:700;color:Colors.on-accent;overflow:elide;font-size:14px; }
+}
 // Текст может быть шире видимой области, но никогда не влияет на размеры формы.
 // Сдвигаем только редактор по положению курсора; рамка и кнопки остаются неподвижны.
 export component ClippedEditor inherits Rectangle {
@@ -152,8 +322,9 @@ export component ClippedEditor inherits Rectangle {
     private property <length> offset: 0px;
 
     if root.text == "": Text {
-        text: root.hint; color: Colors.secondary; font-size: 13px;
-        vertical-alignment: center; overflow: elide;
+        x:0px;y:0px;width:parent.width;height:parent.height;
+        text:root.hint;color:Colors.secondary;font-size:13px;
+        horizontal-alignment:left;vertical-alignment:center;overflow:elide;
         accessible-role: none;
     }
     editor := TextInput {

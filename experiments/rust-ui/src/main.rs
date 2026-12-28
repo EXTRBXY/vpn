@@ -25,7 +25,7 @@ slint::slint! {
     #[edition = "1.19"]
     export { Options, Journal, Updates, RuleRow } from "panels.slint";
     export { Preview } from "preview.slint";
-    export { Library, Entry } from "library.slint";
+    export { Library, Entry, Quota } from "library.slint";
     export { FieldCheck } from "ui-checks.slint";
 }
 
@@ -114,8 +114,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
         let size = if args.iter().any(|arg| arg == "--small") {
             slint::LogicalSize::new(360., 514.)
-        } else {
+        } else if args.iter().any(|arg| arg == "--medium") {
             slint::LogicalSize::new(410., 554.)
+        } else {
+            slint::LogicalSize::new(960., 672.)
         };
         ui.window().set_size(size);
         let frame = ui.window().take_snapshot()?;
@@ -181,16 +183,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         sample_panels(&ui);
-        for dark in [false, true] {
-            ui.set_dark(dark);
-            ui.set_page(2);
-            for section in 0..=9 {
-                ui.global::<Options>().set_section(section);
-                ui.window().take_snapshot()?;
+        for (width, height) in [(360., 514.), (960., 672.)] {
+            ui.window().set_size(slint::LogicalSize::new(width, height));
+            for dark in [false, true] {
+                ui.set_dark(dark);
+                for page in [0, 1, 6, 7, 8, 2, 3] {
+                    ui.set_page(page);
+                    if page == 2 {
+                        for section in 0..=9 {
+                            ui.global::<Options>().set_section(section);
+                            ui.window().take_snapshot()?;
+                        }
+                    } else {
+                        if page >= 7 {
+                            library::sample(&ui);
+                        }
+                        ui.window().take_snapshot()?;
+                    }
+                }
             }
-            ui.set_page(3);
-            ui.window().take_snapshot()?;
         }
+        ui.global::<Library>().invoke_clear_fields();
         library::smoke(&ui, args.iter().any(|a| a == "--test-tray"))?;
     } else {
         if live {
@@ -217,7 +230,7 @@ fn verify_field_layout() -> Result<(), Box<dyn std::error::Error>> {
     let check = FieldCheck::new()?;
     let value = format!("https://example.invalid/{}", "a".repeat(1024));
     check.set_value(value.as_str().into());
-    for width in [360., 410.] {
+    for width in [360., 410., 960.] {
         check
             .window()
             .set_size(slint::LogicalSize::new(width, 120.));

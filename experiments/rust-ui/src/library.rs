@@ -1,4 +1,4 @@
-use crate::{Entry, Library, Preview};
+use crate::{Entry, Library, Preview, Quota};
 use crate::{instance, startup::Startup};
 use nothing_vpn_storage::{
     CloseBehavior, DnsMode, Engine, Error, Feed, HttpClient, Mode, Profile, Result, Snapshot,
@@ -93,6 +93,14 @@ impl Catalog {
                         detail: detail.into(),
                     }
                 })
+                .collect::<Vec<_>>()
+                .as_slice()
+                .into(),
+        );
+        lib.set_quotas(
+            self.subs
+                .iter()
+                .map(quota_summary)
                 .collect::<Vec<_>>()
                 .as_slice()
                 .into(),
@@ -244,6 +252,64 @@ impl Job {
     }
 }
 
+// Для графика используются только сведения, полученные от сервера подписки.
+// Не подменяем неизвестное значение нулём и не выдаём расход за текущую скорость.
+fn quota_summary(row: &Subscription) -> Quota {
+    let valid = |v: Option<i64>| v.filter(|n| *n >= 0);
+    let upload = valid(row.upload);
+    let download = valid(row.download);
+    let used = upload.zip(download).map(|(a, b)| a.saturating_add(b));
+    let total = valid(row.total);
+    let gib = |n: i64| format!("{:.2} ГиБ", n as f64 / 1073741824.);
+    let spent = used
+        .map(|n| format!("{} израсходовано", gib(n)))
+        .or_else(|| upload.or(download).map(|n| format!("Известно {}", gib(n))))
+        .unwrap_or_else(|| "Нет данных о расходе".to_string());
+    let limit = match total {
+        Some(0) => "Без лимита".to_string(),
+        Some(n) => format!("Лимит {}", gib(n)),
+        None => "Лимит неизвестен".to_string(),
+    };
+    let fraction = used
+        .zip(total.filter(|n| *n > 0))
+        .map(|(a, b)| (a as f64 / b as f64) as f32);
+    let synced = row.last_sync_utc.as_ref().map(|sync| {
+        format!(
+            "{} UTC",
+            sync.as_str()
+                .chars()
+                .take(16)
+                .collect::<String>()
+                .replace('T', " ")
+        )
+    });
+    let detail = match (row.last_error.is_some(), synced) {
+        (true, Some(date)) => format!("Ошибка обновления · данные от {date}"),
+        (true, None) => "Ошибка обновления".into(),
+        (false, Some(date)) => format!("Данные от {date}"),
+        (false, None) => "Не синхронизировано".into(),
+    };
+    let expiry = if let Some(date) = &row.expire_utc {
+        format!(
+            "Действует до {}",
+            date.as_str().chars().take(10).collect::<String>()
+        )
+    } else if row.expiration_known == Some(true) {
+        "Бессрочно".into()
+    } else {
+        String::new()
+    };
+    Quota {
+        title: display(&row.name).into(),
+        spent: spent.into(),
+        limit: limit.into(),
+        detail: detail.into(),
+        expiry: expiry.into(),
+        fraction: fraction.unwrap_or(0.),
+        bounded: fraction.is_some(),
+        warning: row.last_error.is_some() || fraction.is_some_and(|p| p >= 1.),
+    }
+}
 fn subscription_details(row: &Subscription) -> String {
     let mut fields = Vec::new();
     if row.last_error.is_some() {
@@ -441,6 +507,7 @@ fn close(ui: &Preview, slot: &Slot) {
     lib.set_active(false);
     lib.set_profiles(Default::default());
     lib.set_subscriptions(Default::default());
+    lib.set_quotas(Default::default());
     ui.invoke_reset_demo();
     ui.set_page(1);
     *slot.lock().unwrap() = None;
@@ -999,6 +1066,22 @@ pub fn sample(ui: &Preview) {
         .as_slice()
         .into(),
     );
+    let mut quota = Subscription {
+        name: "Европа".into(),
+        upload: Some(740_000_000),
+        download: Some(2_266_000_000),
+        total: Some(53_687_091_200),
+        ..Default::default()
+    };
+    let mut q = quota_summary(&quota);
+    q.detail = "Демонстрационные данные".into();
+    quota.name = "Запасная".into();
+    quota.upload = None;
+    quota.download = None;
+    quota.total = None;
+    let mut reserve = quota_summary(&quota);
+    reserve.detail = "Демонстрационные данные".into();
+    lib.set_quotas([q, reserve].as_slice().into());
     if ui.get_page() >= 7 {
         lib.set_index(0);
         lib.set_enabled(true);
@@ -1019,5 +1102,44 @@ pub fn sample(ui: &Preview) {
             }
             .into(),
         );
+    }
+}
+
+#[cfg(test)]
+mod quota_tests {
+    use super::*;
+    #[test]
+    fn only_complete_nonnegative_traffic_and_positive_limit_form_a_meter() {
+        let mut row = Subscription {
+            name: "Тест".into(),
+            upload: Some(20),
+            download: Some(30),
+            total: Some(100),
+            ..Default::default()
+        };
+        let q = quota_summary(&row);
+        assert!(q.bounded);
+        assert!((q.fraction - 0.5).abs() < 0.0001);
+        assert!(!q.warning);
+        row.download = None;
+        let q = quota_summary(&row);
+        assert!(!q.bounded);
+        assert!(q.spent.as_str().starts_with("Известно"));
+        row.download = Some(30);
+        row.total = Some(0);
+        let q = quota_summary(&row);
+        assert!(!q.bounded);
+        assert_eq!(q.limit.as_str(), "Без лимита");
+        row.total = Some(25);
+        let q = quota_summary(&row);
+        assert!(q.bounded && q.warning);
+        assert_eq!(q.fraction, 2.);
+        row.upload = Some(-1);
+        row.download = Some(-2);
+        row.last_error = Some("тайный адрес".into());
+        let q = quota_summary(&row);
+        assert!(!q.bounded && q.warning);
+        assert_eq!(q.spent.as_str(), "Нет данных о расходе");
+        assert!(!q.detail.as_str().contains("тайный адрес"));
     }
 }
