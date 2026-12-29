@@ -143,13 +143,14 @@ component Link inherits Action {
     accessible-item-selected:root.selected;
     Rectangle {
         x:Measure.inset;y:Measure.inset;
-        width:max(0px,parent.width - 2*Measure.inset);height:parent.height - 2*Measure.inset;
+        width:max(0px,parent.width - 2*Measure.inset);height:max(0px,parent.height - 1px - 2*Measure.inset);
         background:root.selected?Colors.active:!root.enabled?transparent:root.down?Colors.subtle:root.hover?Colors.hover:transparent;
         border-width:root.keyboard-focused?Measure.focus-width:0px;
         border-color:Colors.blue;
     }
     Rectangle { x:Measure.inset;y:parent.height - 1px;width:max(0px,parent.width - 2*Measure.inset);height:1px;background:Colors.line; }
     HorizontalLayout {
+        y:0px;height:parent.height - 1px;
         padding-left:Measure.field-padding;padding-right:Measure.field-padding;spacing:Measure.gap;
         if root.glyph != "": Icon { text: root.glyph; width: 21px; font-size:18px; ink:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.secondary; }
         Text { text: root.title; color:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.text; font-size:14px; font-weight:root.selected?700:400; vertical-alignment:center; overflow:elide; horizontal-stretch:1; min-width:0px; }
@@ -536,8 +537,8 @@ component JournalInfo inherits VerticalLayout {
     in property <string> status;
     spacing:Measure.gap;
     SectionTitle{title:"СЛУЖБА";}
-    Hint{text:root.status;max-height:64px;}
-    Pill{text:root.checking?"Проверка…":"Проверить службу";enabled:!root.checking;clicked=>{root.check();}}
+    Hint{text:root.status;max-height:96px;}
+    Pill{text:root.checking?"Проверка…":"Проверить подключение";enabled:!root.checking;clicked=>{root.check();}}
     Divider{}
     SectionTitle{title:"АРХИВ";}
     Switch {title:"Сохранять журнал в файл";active<=>Journal.archiving;enabled:Journal.directory!="";toggled=>{Journal.command("archive");}}
@@ -596,7 +597,7 @@ export component JournalPanel inherits VerticalLayout {
     HorizontalLayout {
         height:40px;spacing:Measure.gap;
         Text{text:"Журнал";font-size:24px;font-weight:700;color:Colors.text;vertical-alignment:center;horizontal-stretch:1;}
-        if !root.wide:Pill{width:136px;text:root.checking?"Проверка…":"Проверить службу";enabled:!root.checking;clicked=>{root.check();}}
+        if !root.wide:Pill{width:176px;text:root.checking?"Проверка…":"Проверить подключение";enabled:!root.checking;clicked=>{root.check();}}
     }
     if root.wide:HorizontalLayout {
         spacing:Measure.gutter;
@@ -606,7 +607,7 @@ export component JournalPanel inherits VerticalLayout {
     }
     if !root.wide:VerticalLayout {
         spacing:Measure.gap;
-        Hint{text:root.status;max-height:34px;}
+        Hint{text:root.status;max-height:72px;}
         Pill {
             text:root.show-archive?"Скрыть параметры архива":Journal.archiving?"Архив ведётся · Настроить":"Архив выключен · Настроить";
             clicked=>{root.show-archive=!root.show-archive;}

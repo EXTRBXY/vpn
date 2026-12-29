@@ -19,7 +19,7 @@ fn png(side: u32, state: State) -> Vec<u8> {
 fn main() -> std::io::Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     fs::create_dir_all(&dir)?;
-    fs::write(dir.join("connecting-bridge.png"), png(64, State::App))?;
+    fs::write(dir.join("connecting-bridge.png"), png(256, State::App))?;
     let sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
     let mut ico = vec![0, 0, 1, 0, sizes.len() as u8, 0];
     let mut payload = vec![];

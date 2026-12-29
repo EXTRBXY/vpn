@@ -1,10 +1,13 @@
-//! Platform-independent endpoint checks. No VPN protocol payload or credentials.
+//! Endpoint checks. No VPN protocol payload or credentials.
+//! Public destinations leave through the physical adapter so TUN cannot
+//! complete the handshake locally and report a false ~1 ms.
+use super::probe_route;
 use std::{
     collections::HashSet,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
-use tokio::{net::TcpStream, task::JoinSet};
+use tokio::task::JoinSet;
 
 const DNS_LIMIT: Duration = Duration::from_secs(3);
 const CONNECT_LIMIT: Duration = Duration::from_secs(3);
@@ -44,7 +47,7 @@ async fn measure(target: &Target) -> Outcome {
             return Outcome::TimedOut;
         }
         let start = Instant::now();
-        match tokio::time::timeout(remaining.min(ADDRESS_LIMIT), TcpStream::connect(addr)).await {
+        match tokio::time::timeout(remaining.min(ADDRESS_LIMIT), probe_route::connect(addr)).await {
             Ok(Ok(stream)) => {
                 let elapsed = start.elapsed().as_millis();
                 drop(stream); // No application payload, no credentials sent.

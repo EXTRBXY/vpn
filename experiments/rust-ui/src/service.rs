@@ -1,6 +1,6 @@
 use crate::connection::Engine;
 use nothing_vpn_protocol::windows_pipe::{PIPE, UNAVAILABLE, trusted_pipe};
-use nothing_vpn_protocol::{Command, EngineStatus, Mode, QueryError, exchange};
+use nothing_vpn_protocol::{Command, EngineStatus, QueryError, exchange};
 use nothing_vpn_storage::{ConnectRequest, Error, Result as StoreResult};
 use std::io;
 use std::time::Duration;
@@ -12,19 +12,11 @@ pub fn log_pipe() -> Result<NamedPipeClient, &'static str> {
     trusted_pipe(PIPE)
 }
 
-pub fn check() -> &'static str {
+pub fn status() -> Result<EngineStatus, &'static str> {
     let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
-        return UNAVAILABLE;
+        return Err(UNAVAILABLE);
     };
-    match runtime.block_on(read_status(PIPE)) {
-        Ok(status) if !status.is_running => "Служба доступна. VPN отключён.",
-        Ok(status) => match status.mode {
-            Mode::Proxy => "VPN подключён в режиме прокси.",
-            Mode::Tun => "VPN подключён в режиме TUN.",
-            Mode::TunApps => "VPN подключён для выбранных приложений.",
-        },
-        Err(message) => message,
-    }
+    runtime.block_on(read_status(PIPE))
 }
 
 async fn read_status(path: &str) -> Result<EngineStatus, &'static str> {

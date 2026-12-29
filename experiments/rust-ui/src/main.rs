@@ -6,6 +6,7 @@ mod appearance;
 mod archive;
 mod connection;
 mod desktop;
+mod diagnostics;
 mod discovery;
 mod installer;
 mod instance;
@@ -59,12 +60,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return;
         }
         window.set_checking(true);
-        window.set_service_message("Проверяем канал службы…".into());
+        window.set_service_message("Проверяем подключение…".into());
         let target = weak.clone();
         let worker = std::thread::Builder::new()
-            .name("service-status".into())
+            .name("connection-check".into())
             .spawn(move || {
-                let result = service::check();
+                let result = diagnostics::check();
                 // Если пользователь закрыл окно, доставлять результат уже некому.
                 let _ = target.upgrade_in_event_loop(move |window| {
                     window.set_service_message(result.into());
@@ -193,11 +194,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
         let size = if args.iter().any(|arg| arg == "--small") {
-            slint::LogicalSize::new(360., 514.)
+            slint::LogicalSize::new(360., 546.)
         } else if args.iter().any(|arg| arg == "--medium") {
-            slint::LogicalSize::new(410., 554.)
+            slint::LogicalSize::new(410., 586.)
         } else {
-            slint::LogicalSize::new(960., 800.)
+            slint::LogicalSize::new(960., 832.)
         };
         ui.window().set_size(size);
         let frame = ui.window().take_snapshot()?;
@@ -266,7 +267,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         sample_panels(&ui);
-        for (width, height) in [(360., 514.), (960., 672.)] {
+        for (width, height) in [(360., 546.), (960., 704.)] {
             ui.window().set_size(slint::LogicalSize::new(width, height));
             for dark in [false, true] {
                 ui.set_dark(dark);

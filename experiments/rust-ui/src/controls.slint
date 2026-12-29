@@ -41,6 +41,9 @@ export global Measure {
     out property <length> section-gap: 16px;
     out property <length> scrollbar-gutter: 16px;
     out property <length> scrollbar-width: 6px;
+    out property <length> caption: 32px;
+    out property <length> caption-button: 46px;
+    out property <length> resize-grip: 16px;
 }
 
 export component Caption inherits Text {
@@ -170,15 +173,47 @@ export component TipBox inherits Rectangle {
     }
 }
 
+// Векторный знак: контуры сглаживаются так же, как глифы шрифта.
+export component BrandMark inherits Rectangle {
+    in property <length> side: 34px;
+    width: root.side;
+    height: root.side;
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #495b5e;
+        commands: "M 6 1 L 31 1 L 31 26 L 26 31 L 1 31 L 1 6 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #121719;
+        commands: "M 7 2 L 30 2 L 30 25 L 25 30 L 2 30 L 2 7 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #edf1ed;
+        commands: "M 5 12 L 12 5 L 19 5 L 15 9 L 13 9 L 9 13 L 9 16 L 5 20 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #edf1ed;
+        commands: "M 27 20 L 20 27 L 13 27 L 17 23 L 19 23 L 23 19 L 23 16 L 27 12 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #b7efe8;
+        commands: "M 7 22 L 22 7 L 25 10 L 10 25 Z";
+    }
+}
+
 export component Brand inherits HorizontalLayout {
     in property <bool> expanded;
     spacing:Measure.gap;
-    Image {
-        source: @image-url("../assets/connecting-bridge.png");
-        width: root.expanded ? 34px : 30px;
-        height: self.width;
-        image-fit: contain;
-    }
+    BrandMark { side: root.expanded ? 34px : 30px; }
     if root.expanded: Text {
         text: "Connecting Bridge";
         color: Colors.text;
@@ -681,5 +716,61 @@ export component Select inherits Action {
                 }
             }
         }
+    }
+}
+
+component CaptionButton inherits Action {
+    in property <string> kind;
+    in property <bool> restore;
+    width: Measure.caption-button;
+    height: Measure.caption;
+    background: root.kind == "close" && root.enabled && (root.hover || root.down) ? Colors.warning : root.down ? Colors.subtle : root.hover ? Colors.hover : transparent;
+    Path {
+        x: (parent.width - 10px) / 2;
+        y: (parent.height - 10px) / 2;
+        width: 10px; height: 10px;
+        viewbox-width: 10; viewbox-height: 10;
+        stroke: root.kind == "close" && (root.hover || root.down) ? Colors.on-accent : Colors.text;
+        stroke-width: 1.2px;
+        fill: transparent;
+        commands: root.kind == "minimize" ? "M 1 5 L 9 5" :
+            root.kind == "maximize" && root.restore ? "M 3 1 L 9 1 L 9 7 L 7 7 M 1 3 L 7 3 L 7 9 L 1 9 Z" :
+            root.kind == "maximize" ? "M 1.5 1.5 L 8.5 1.5 L 8.5 8.5 L 1.5 8.5 Z" :
+            "M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5";
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    height: Measure.caption;
+    background: Colors.canvas;
+    HorizontalLayout {
+        spacing: 0px;
+        WindowMoveArea {
+            horizontal-stretch: 1;
+            TouchArea {
+                double-clicked => { root.toggle-maximize(); }
+            }
+        }
+        CaptionButton { kind: "minimize"; label: "Свернуть"; clicked => { root.minimize(); } }
+        CaptionButton { kind: "maximize"; restore: root.maximized; label: root.maximized ? "Восстановить" : "Развернуть"; clicked => { root.toggle-maximize(); } }
+        CaptionButton { kind: "close"; label: "Закрыть"; clicked => { root.close(); } }
+    }
+    Rectangle { y: parent.height - 1px; width: 100%; height: 1px; background: Colors.line; }
+}
+
+export component SizeGrip inherits Rectangle {
+    width: Measure.resize-grip;
+    height: Measure.resize-grip;
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: Colors.secondary;
+        stroke-width: 1.2px;
+        fill: transparent;
+        commands: "M 6 15 L 15 6 M 10 15 L 15 10 M 14 15 L 15 14";
     }
 }

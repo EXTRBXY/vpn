@@ -2,6 +2,7 @@ mod catalog;
 mod jobs;
 mod preview;
 mod probe_net;
+mod probe_route;
 mod probes;
 
 use crate::{Library, Preview, instance, startup::Startup};
@@ -22,6 +23,29 @@ const APP: &str = "NothingVpn.Desktop.Wpf";
 const CLIPBOARD: Error = Error::Invalid("Буфер обмена недоступен.");
 const INSTANCE: Error = Error::Invalid("Не удалось открыть канал окна. Повторите запуск клиента.");
 const INTERVAL: Duration = Duration::from_secs(15 * 60);
+
+fn storage_alert(recovered: bool) {
+    let text = if recovered {
+        "Повреждённый файл данных восстановлен из резервной копии."
+    } else {
+        "Некоторые данные не удалось прочитать. Резервные файлы сохранены для восстановления."
+    };
+    crate::journal::event("app/storage", if recovered { 3 } else { 4 }, text);
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let wide: Vec<_> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            wide.as_ptr(),
+            windows_sys::core::w!("Connecting Bridge"),
+            if recovered {
+                MB_ICONWARNING
+            } else {
+                MB_ICONERROR
+            },
+        );
+    }
+}
 
 struct Session {
     _guard: instance::Primary,
@@ -346,10 +370,16 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32, initial: &[Stri
                                 }
                                 .into(),
                             );
+                            if session.catalog.backup {
+                                storage_alert(true);
+                            }
                             *target.lock().unwrap() = Some(session);
                         }
                         Err(e) => {
                             crate::tray::show(&ui);
+                            if matches!(e, Error::Read | Error::Unavailable) {
+                                storage_alert(false);
+                            }
                             lib.set_notice(e.to_string().into());
                         }
                     }
