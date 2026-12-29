@@ -4,7 +4,7 @@ mod product;
 fn main() {
     product::configure(
         "NothingVpn.Desktop.Wpf.exe",
-        "nothing",
+        "Connecting Bridge",
         "nothing-vpn-preview",
     );
 }

@@ -42,7 +42,7 @@ pub fn after_exit() {
             MessageBoxW(
                 std::ptr::null_mut(),
                 text.as_ptr(),
-                windows_sys::core::w!("nothing"),
+                windows_sys::core::w!("Connecting Bridge"),
                 MB_ICONERROR,
             );
         }

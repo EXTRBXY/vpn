@@ -4,11 +4,9 @@
 ; и xray-LICENSE.txt (Xray — выход для XHTTP и REALITY, ADR-0002).
 
 #ifdef RustClient
-  #define MyAppName "nothing"
-  #define PreviousName "Nothing VPN"
+  #define MyAppName "Connecting Bridge"
 #else
   #define MyAppName "Nothing VPN"
-  #define PreviousName "nothing"
 #endif
 #define MyAppExeName "NothingVpn.Desktop.Wpf.exe"
 #define MyServiceExeName "NothingVpn.Service.exe"
@@ -52,7 +50,7 @@ UsePreviousAppDir=no
 DefaultGroupName={#MyAppName}
 UsePreviousGroup=no
 #ifdef RustClient
-SetupIconFile=..\..\experiments\rust-ui\assets\nothing.ico
+SetupIconFile=..\..\experiments\rust-ui\assets\connecting-bridge.ico
 #endif
 DisableProgramGroupPage=yes
 OutputDir={#InstallerOutputDir}
@@ -366,8 +364,13 @@ end;
 
 { ---------- Установка ---------- }
 
+type
+  TPreviousShortcuts = record
+    Brand, ClientHash, UninstallHash, DesktopHash: String;
+  end;
+
 var
-  OldClientHash, OldUninstallHash, OldDesktopHash: String;
+  PreviousShortcuts: array[0..2] of TPreviousShortcuts;
 
 function HasExistingInstallation(var Uninstaller: String): Boolean;
 var
@@ -379,7 +382,8 @@ begin
   Result := RegQueryStringValue(HKLM, Key, 'Inno Setup: App Path', InstallPath)
     and (CompareText(InstallPath, ExpandConstant('{app}')) = 0)
     and RegQueryStringValue(HKLM, Key, 'Inno Setup: Icon Group', IconGroup)
-    and ((CompareText(IconGroup, '{#PreviousName}') = 0) or (CompareText(IconGroup, '{#MyAppName}') = 0));
+    and ((CompareText(IconGroup, 'Nothing VPN') = 0) or (CompareText(IconGroup, 'nothing') = 0)
+      or (CompareText(IconGroup, 'Connecting Bridge') = 0));
 
   { На этапе ssInstall константа uninstallexe ещё не вычислена. Берём старый путь из проверенной записи Inno,
     не из самого ярлыка, и принимаем только uninsNNN.exe непосредственно в каталоге продукта. }
@@ -415,10 +419,37 @@ begin
   end;
 end;
 
+function PowerShellLiteral(const Value: String): String;
+begin
+  Result := Value;
+  StringChangeEx(Result, #39, #39#39, True);
+  Result := #39 + Result + #39;
+end;
+
+{ 32-битный WScript.Shell может иначе разрешить переменные окружения в ярлыке
+  32-битного деинсталлятора. Для несовпадающей цели повторяем точную проверку
+  в штатном 64-битном Windows PowerShell, как в тесте установщика. Ничего не запускаем из ярлыка. }
+function MatchesShortcut64(const Path, ExpectedTarget: String): Boolean;
+var
+  Script: String;
+  ResultCode: Integer;
+begin
+  Script := '$ErrorActionPreference=''Stop''; if (-not [Environment]::Is64BitProcess) {exit 3}; '
+    + '$link=(New-Object -ComObject WScript.Shell).CreateShortcut(' + PowerShellLiteral(Path) + '); '
+    + 'if ([string]::Equals($link.TargetPath,' + PowerShellLiteral(ExpectedTarget)
+    + ',[StringComparison]::OrdinalIgnoreCase) -and [string]::IsNullOrEmpty($link.Arguments)) {exit 0}; exit 1';
+  ResultCode := -1;
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoLogo -NoProfile -NonInteractive -Command "' + Script + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+    and (ResultCode = 0);
+  Log(Format('64-bit shortcut check: %s -> %d', [Path, ResultCode]));
+end;
+
 function OwnedShortcutHash(const Path, ExpectedTarget: String): String;
 var
   Shell, Shortcut: Variant;
   Target, Args: String;
+  Matches: Boolean;
 begin
   Result := '';
   if (ExpectedTarget = '') or not FileExists(Path) or IsReparsePoint(Path) then
@@ -428,7 +459,10 @@ begin
     Shortcut := Shell.CreateShortcut(Path);
     Target := Shortcut.TargetPath;
     Args := Shortcut.Arguments;
-    if (CompareText(Target, ExpectedTarget) = 0) and (Args = '') then
+    Matches := (CompareText(Target, ExpectedTarget) = 0);
+    if not Matches and (Args = '') then
+      Matches := MatchesShortcut64(Path, ExpectedTarget);
+    if Matches and (Args = '') then
     begin
       Result := GetSHA256OfFile(Path);
       Log('Recognized old shortcut: ' + Path);
@@ -444,23 +478,30 @@ end;
 
 procedure CaptureOldShortcuts();
 var
-  Group, Client, Uninstaller: String;
+  Group, Client, Uninstaller, Brand: String;
+  I: Integer;
 begin
-  OldClientHash := '';
-  OldUninstallHash := '';
-  OldDesktopHash := '';
+  PreviousShortcuts[0].Brand := 'Nothing VPN';
+  PreviousShortcuts[1].Brand := 'nothing';
+  PreviousShortcuts[2].Brand := 'Connecting Bridge';
   if not HasExistingInstallation(Uninstaller) then
     Exit;
-  Group := ExpandConstant('{commonprograms}\{#PreviousName}');
   Client := ExpandConstant('{app}\{#MyAppExeName}');
-  { Читаем TargetPath до замены клиента и деинсталлятора. После замены ShellLink может
-    разрешить ссылку на перемещённый/старый файл, хотя сам .lnk не изменился. }
-  if DirExists(Group) and not IsReparsePoint(Group) then
+  for I := 0 to 2 do
   begin
-    OldClientHash := OwnedShortcutHash(Group + '\{#PreviousName}.lnk', Client);
-    OldUninstallHash := OwnedShortcutHash(Group + '\Uninstall {#PreviousName}.lnk', Uninstaller);
+    Brand := PreviousShortcuts[I].Brand;
+    if CompareText(Brand, '{#MyAppName}') <> 0 then
+    begin
+      Group := ExpandConstant('{commonprograms}') + '\' + Brand;
+      { Читаем TargetPath до замены клиента и деинсталлятора. }
+      if DirExists(Group) and not IsReparsePoint(Group) then
+      begin
+        PreviousShortcuts[I].ClientHash := OwnedShortcutHash(Group + '\' + Brand + '.lnk', Client);
+        PreviousShortcuts[I].UninstallHash := OwnedShortcutHash(Group + '\Uninstall ' + Brand + '.lnk', Uninstaller);
+      end;
+      PreviousShortcuts[I].DesktopHash := OwnedShortcutHash(ExpandConstant('{commondesktop}') + '\' + Brand + '.lnk', Client);
+    end;
   end;
-  OldDesktopHash := OwnedShortcutHash(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), Client);
 end;
 
 function RemoveOldShortcut(const Path, Hash: String): Boolean;
@@ -488,19 +529,27 @@ end;
 
 procedure RemoveOldShortcuts();
 var
-  Group: String;
+  Group, Brand: String;
   Removed: Boolean;
+  I: Integer;
 begin
-  Group := ExpandConstant('{commonprograms}\{#PreviousName}');
-  if DirExists(Group) and not IsReparsePoint(Group) then
+  for I := 0 to 2 do
   begin
-    Removed := RemoveOldShortcut(Group + '\{#PreviousName}.lnk', OldClientHash);
-    if RemoveOldShortcut(Group + '\Uninstall {#PreviousName}.lnk', OldUninstallHash) then
-      Removed := True;
-    if Removed then
-      RemoveDir(Group);  { Только пустая папка. }
+    Brand := PreviousShortcuts[I].Brand;
+    if CompareText(Brand, '{#MyAppName}') <> 0 then
+    begin
+      Group := ExpandConstant('{commonprograms}') + '\' + Brand;
+      if DirExists(Group) and not IsReparsePoint(Group) then
+      begin
+        Removed := RemoveOldShortcut(Group + '\' + Brand + '.lnk', PreviousShortcuts[I].ClientHash);
+        if RemoveOldShortcut(Group + '\Uninstall ' + Brand + '.lnk', PreviousShortcuts[I].UninstallHash) then
+          Removed := True;
+        if Removed then
+          RemoveDir(Group);  { Только пустая папка. }
+      end;
+      RemoveOldShortcut(ExpandConstant('{commondesktop}') + '\' + Brand + '.lnk', PreviousShortcuts[I].DesktopHash);
+    end;
   end;
-  RemoveOldShortcut(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), OldDesktopHash);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -197,7 +197,7 @@ component RuleItem inherits VerticalLayout {
 }
 component Releases inherits VerticalLayout {
     spacing: 10px;
-    Text { text: "nothing  ·  " + Updates.version; font-size:18px;font-weight:700; color: Colors.text; }
+    Text { text: "Connecting Bridge  ·  " + Updates.version; font-size:18px;font-weight:700; color: Colors.text; }
     Hint { text: Updates.note; }
     if Updates.available: Panel {
         vertical-stretch: 1;
@@ -293,7 +293,7 @@ component SettingsContent inherits VerticalLayout {
                     height:Measure.control; min-width: 0px; enabled: !Library.busy;
                 }
                 Hint { text: "Сетевые параметры применяются при следующем подключении."; }
-                Pill { text: "Выйти из nothing"; clicked => { Library.dispatch("close", -1); } }
+                Pill { text: "Выйти из приложения"; clicked => { Library.dispatch("close", -1); } }
             }
             if root.section == 2: VerticalLayout {
                 spacing: 6px;

@@ -5,8 +5,8 @@ import { Options, SettingsPanel, JournalPanel, Updates } from "panels.slint";
 import { ListView, Palette } from "std-widgets.slint";
 
 export component Preview inherits Window {
-    title: Library.live || Library.active ? "nothing" : "nothing  ·  Демо";
-    icon: @image-url("../assets/nothing.png");
+    title: Library.live || Library.active ? "Connecting Bridge" : "Connecting Bridge  ·  Демо";
+    icon: @image-url("../assets/connecting-bridge.png");
     preferred-width:960px;
     preferred-height:800px;
     min-width: 360px;
@@ -224,7 +224,7 @@ export component Preview inherits Window {
             if root.page == 2 && !Library.active: Panel {
                 VerticalLayout {
                     padding: 14px; spacing: 8px;
-                    Text { text: "Данные nothing"; font-weight: 600; color: Colors.text; }
+                    Text { text: "Данные приложения"; font-weight: 600; color: Colors.text; }
                     Text {
                         text: root.storage-message != "" ? root.storage-message :
                             "Открыть профили и настройки этого пользователя Windows только для чтения.";
@@ -277,7 +277,7 @@ export component Preview inherits Window {
         }
         if !(root.page == 0 && Library.active && root.tray-ready) && (!Library.network || root.library-page) && !(Updates.offer && root.page == 0) && !(Library.active && (root.page == 2 || root.page == 3)): Text {
             text: Library.active ? (root.tray-ready ? (root.to-tray ? "При закрытии  ·  В трей" : "При закрытии  ·  Выход") : "Трей недоступен  ·  Закрытие завершит работу") :
-                Library.live ? "nothing" :
+                Library.live ? "Connecting Bridge" :
                 root.local-data ? "Только чтение  ·  Трафик не меняется" : "Демо  ·  Трафик не меняется";
             height: 18px; font-size: 12px; color: Colors.secondary;
             horizontal-alignment: center; vertical-alignment: center;

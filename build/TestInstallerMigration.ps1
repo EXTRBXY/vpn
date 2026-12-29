@@ -37,7 +37,7 @@ function Assert-UserState {
 
 function Assert-DesktopIdentity {
     param([bool]$IsRust, [string]$PreservedLink = '')
-    $brand, $old = if ($IsRust) { 'nothing', 'Nothing VPN' } else { 'Nothing VPN', 'nothing' }
+    $brand = if ($IsRust) { 'Connecting Bridge' } else { 'Nothing VPN' }
     $programs = [Environment]::GetFolderPath('CommonPrograms')
     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
     $client = Join-Path $installed 'NothingVpn.Desktop.Wpf.exe'
@@ -53,14 +53,20 @@ function Assert-DesktopIdentity {
     if (-not (Test-Path -LiteralPath $uninstallLink) -or $shell.CreateShortcut($uninstallLink).TargetPath -ne (Join-Path $installed 'unins000.exe')) {
         throw "Wrong uninstall shortcut or target: $uninstallLink"
     }
-    foreach ($link in @((Join-Path $programs "$old\$old.lnk"), (Join-Path $desktop "$old.lnk"), (Join-Path $programs "$old\Uninstall $old.lnk"))) {
-        if ($link -ne $PreservedLink -and (Test-Path -LiteralPath $link)) { throw "Duplicate shortcut: $link" }
+    foreach ($old in @('Nothing VPN', 'nothing', 'Connecting Bridge')) {
+        if ($old -eq $brand) { continue }
+        foreach ($link in @((Join-Path $programs "$old\$old.lnk"), (Join-Path $desktop "$old.lnk"), (Join-Path $programs "$old\Uninstall $old.lnk"))) {
+            if ($link -ne $PreservedLink -and (Test-Path -LiteralPath $link)) { throw "Duplicate shortcut: $link" }
+        }
     }
+    if ((Get-Service -Name NothingVpn).DisplayName -cne $brand) { throw 'Incorrect service display name' }
     $command = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name NothingVpn
     if ($command -ne ('"' + $client + '"')) { throw 'Incorrect autorun command' }
     if ($IsRust) {
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($client)
         if ($info.FileDescription -cne $brand -or $info.ProductName -cne $brand) { throw 'Incorrect Rust desktop name' }
+        $serviceInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $installed 'NothingVpn.Service.exe'))
+        if ($serviceInfo.FileDescription -cne "$brand Service" -or $serviceInfo.ProductName -cne $brand) { throw 'Incorrect Rust service name' }
     }
 }
 
@@ -104,13 +110,15 @@ try {
     # Reproduce an earlier Rust upgrade that left the old shortcuts behind.
     $programs = [Environment]::GetFolderPath('CommonPrograms')
     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
-    $oldGroup = Join-Path $programs 'Nothing VPN'
-    New-Item -ItemType Directory -Force -Path $oldGroup | Out-Null
-    Copy-Item -LiteralPath (Join-Path $programs 'nothing\nothing.lnk') -Destination (Join-Path $oldGroup 'Nothing VPN.lnk')
-    Copy-Item -LiteralPath (Join-Path $programs 'nothing\Uninstall nothing.lnk') -Destination (Join-Path $oldGroup 'Uninstall Nothing VPN.lnk')
-    Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination (Join-Path $desktop 'Nothing VPN.lnk')
-    $customLink = Join-Path $oldGroup 'Custom.lnk'
-    Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination $customLink
+    foreach ($old in @('Nothing VPN', 'nothing')) {
+        $oldGroup = Join-Path $programs $old
+        New-Item -ItemType Directory -Force -Path $oldGroup | Out-Null
+        Copy-Item -LiteralPath (Join-Path $programs 'Connecting Bridge\Connecting Bridge.lnk') -Destination (Join-Path $oldGroup "$old.lnk")
+        Copy-Item -LiteralPath (Join-Path $programs 'Connecting Bridge\Uninstall Connecting Bridge.lnk') -Destination (Join-Path $oldGroup "Uninstall $old.lnk")
+        Copy-Item -LiteralPath (Join-Path $desktop 'Connecting Bridge.lnk') -Destination (Join-Path $desktop "$old.lnk")
+    }
+    $customLink = Join-Path $programs 'Nothing VPN\Custom.lnk'
+    Copy-Item -LiteralPath (Join-Path $desktop 'Connecting Bridge.lnk') -Destination $customLink
     # An old-looking shortcut with extra arguments belongs to the user, not the installer.
     $modifiedDesktop = Join-Path $desktop 'Nothing VPN.lnk'
     $shell = New-Object -ComObject WScript.Shell

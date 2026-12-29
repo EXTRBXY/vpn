@@ -19,7 +19,7 @@ fn png(side: u32, state: State) -> Vec<u8> {
 fn main() -> std::io::Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     fs::create_dir_all(&dir)?;
-    fs::write(dir.join("nothing.png"), png(64, State::App))?;
+    fs::write(dir.join("connecting-bridge.png"), png(64, State::App))?;
     let sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
     let mut ico = vec![0, 0, 1, 0, sizes.len() as u8, 0];
     let mut payload = vec![];
@@ -32,7 +32,7 @@ fn main() -> std::io::Result<()> {
         payload.extend(data);
     }
     ico.extend(payload);
-    fs::write(dir.join("nothing.ico"), ico)?;
+    fs::write(dir.join("connecting-bridge.ico"), ico)?;
     if let Some(out) = std::env::args_os().nth(1) {
         fs::create_dir_all(&out)?;
         for (name, state) in [
@@ -42,6 +42,12 @@ fn main() -> std::io::Result<()> {
             ("icon", State::App),
         ] {
             fs::write(Path::new(&out).join(format!("{name}.png")), png(128, state))?;
+            for side in [16, 24, 32] {
+                fs::write(
+                    Path::new(&out).join(format!("{name}-{side}.png")),
+                    png(side, state),
+                )?;
+            }
         }
     }
     Ok(())

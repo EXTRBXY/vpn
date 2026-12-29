@@ -398,7 +398,7 @@ impl Prepared {
         self.validate()?;
         command(&self.path.0)
             .spawn()
-            .map_err(|_| "Не удалось запустить обновление. Откройте nothing снова.")?;
+            .map_err(|_| "Не удалось запустить обновление. Откройте Connecting Bridge снова.")?;
         // Запущенный установщик удалит штатная очистка при следующем запуске WPF.
         self.path.0.clear();
         Ok(())

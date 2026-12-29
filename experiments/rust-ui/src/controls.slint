@@ -151,17 +151,22 @@ export component Brand inherits HorizontalLayout {
     in property <bool> expanded;
     spacing:8px;
     Image {
-        source: @image-url("../assets/nothing.png");
+        source: @image-url("../assets/connecting-bridge.png");
         width: root.expanded ? 34px : 30px;
         height: self.width;
         image-fit: contain;
     }
-    Text {
-        text: "nothing";
+    if root.expanded: Text {
+        text: "Connecting Bridge";
         color: Colors.text;
-        font-size: root.expanded ? 24px : 20px;
+        font-size: 24px;
         font-weight: 700;
         vertical-alignment: center;
+    }
+    if !root.expanded: VerticalLayout {
+        alignment:center;spacing:0px;
+        Text { text:"Connecting";color:Colors.text;font-size:13px;font-weight:700;height:17px; }
+        Text { text:"Bridge";color:Colors.text;font-size:13px;font-weight:700;height:17px; }
     }
 }
 

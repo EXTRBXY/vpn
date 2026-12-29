@@ -4,7 +4,7 @@ mod product;
 fn main() {
     product::configure(
         "NothingVpn.Service.exe",
-        "nothing Service",
+        "Connecting Bridge Service",
         "nothing-vpn-service",
     );
 }

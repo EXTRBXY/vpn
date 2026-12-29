@@ -34,7 +34,7 @@ pub fn action(ui: &Preview, id: &str) {
 }
 
 pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
-    let open = MenuItem::with_id("open", "Открыть nothing", true, None);
+    let open = MenuItem::with_id("open", "Открыть Connecting Bridge", true, None);
     let power = MenuItem::with_id("power", "Подключить", false, None);
     let exit = MenuItem::with_id("quit", "Выйти", true, None);
     let updates = MenuItem::with_id("updates", "Обновления", true, None);
@@ -49,7 +49,7 @@ pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .with_icon(icon(State::Offline)?)
-        .with_tooltip("nothing")
+        .with_tooltip("Connecting Bridge")
         .build()?;
     let target = ui.as_weak();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
@@ -110,7 +110,7 @@ pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
         } else {
             ""
         };
-        let _ = tray.set_tooltip(Some(format!("nothing · {status}{suffix}")));
+        let _ = tray.set_tooltip(Some(format!("Connecting Bridge · {status}{suffix}")));
         power.set_text(if running {
             "Отключить"
         } else {
