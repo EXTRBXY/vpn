@@ -196,6 +196,10 @@ function Invoke-Publish {
         foreach ($name in $binaries.Keys) {
             Copy-Item -LiteralPath (Join-Path $script:RustBinaryDirectory $name) -Destination (Join-Path $script:PublishDirectory $binaries[$name])
         }
+        $ui = Join-Path $script:RepoRoot 'experiments/rust-ui'
+        Copy-Item -LiteralPath (Join-Path $ui 'assets/icons/LICENSE') -Destination (Join-Path $script:PublishDirectory 'Lucide-LICENSE.txt')
+        Copy-Item -LiteralPath (Join-Path $ui 'src/fonts/IBM-Plex-Sans-OFL.txt') -Destination $script:PublishDirectory
+        Copy-Item -LiteralPath (Join-Path $ui 'src/fonts/DM-Mono-OFL.txt') -Destination $script:PublishDirectory
     } else {
         $versionArguments = Get-VersionArguments
         # The client and the Windows service are published into one folder; the installer ships both (step 7b).
@@ -257,7 +261,7 @@ function Invoke-Installer {
     $requiredAssets = @('sing-box.exe', 'xray.exe', 'xray-LICENSE.txt')
     if ($Implementation -eq 'Rust') {
         Assert-RustPublishMetadata
-        $requiredAssets += 'wintun.dll'
+        $requiredAssets += @('wintun.dll', 'Lucide-LICENSE.txt', 'IBM-Plex-Sans-OFL.txt', 'DM-Mono-OFL.txt')
     }
     foreach ($name in $requiredAssets) {
         $asset = Join-Path $script:PublishDirectory $name

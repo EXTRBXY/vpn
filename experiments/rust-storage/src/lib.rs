@@ -1,4 +1,5 @@
 //! Данные пользователя Windows. Snapshot читает без записи, Store используется под мьютексом клиента.
+mod appearance;
 mod connection;
 pub use connection::ConnectRequest;
 mod feed;

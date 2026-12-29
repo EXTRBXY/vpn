@@ -1,5 +1,5 @@
 import { Field, Library } from "library.slint";
-import { Colors, Toggle } from "controls.slint";
+import { Colors, Toggle, Measure, Segmented, Select, ScrollView, ListView, ListFrame } from "controls.slint";
 
 // Синтетическая проверка размеров и действий через --smoke-test, без реального буфера, хранилища и VPN.
 export component FieldCheck inherits Window {
@@ -41,5 +41,45 @@ export component ToggleCheck inherits Window {
         padding:20px;spacing:8px;
         first:=Toggle { title:"Тёмная тема"; }
         second:=Toggle { title:"При закрытии сворачивать в трей"; }
+    }
+}
+
+// Native UI tests for shared selection and scroll contracts. The list is large
+// enough to scroll, and uses the same lazy delegates as journal and app search.
+export component StandardCheck inherits Window {
+    preferred-width:360px;preferred-height:400px;min-width:320px;
+    background:Colors.canvas;
+    default-font-family:"IBM Plex Sans";
+    in-out property <bool> dark<=>Colors.dark;
+    out property <bool> valid:segment.geometry-valid&&form.layout-valid;
+    out property <int> segment-choice:segment.choice;
+    out property <int> select-choice:select.current-index;
+    out property <int> select-commits;
+    out property <length> select-x:select.x+24px;
+    out property <length> select-y:select.y+select.height/2;
+    out property <length> form-y:form.content-y;
+    out property <length> form-x:form.x+24px;
+    out property <length> form-center-y:form.y+form.height/2;
+    out property <length> list-y:frame.content-y;
+    out property <length> list-x:frame.x+24px;
+    out property <length> list-center-y:frame.y+frame.height/2;
+    out property <length> scrollbar-x:frame.x+frame.width - Measure.scrollbar-gutter/2;
+    out property <length> scrollbar-bottom:frame.y+frame.height - 4px;
+    VerticalLayout {
+        padding:16px;spacing:Measure.gap;
+        segment:=Segmented{choices:["Первый","Второй","Третий"];choice:1;}
+        select:=Select{model:["Первый","Второй","Третий"];current-index:1;selected(i)=>{root.select-commits+=1;}}
+        form:=ScrollView {
+            height:100px;
+            VerticalLayout {
+                for i in 12: Text {text:"Параметр "+i;height:32px;color:Colors.text;}
+            }
+        }
+        frame:=ListFrame {
+            content-y<=>items.content-y;content-height:items.content-height;visible-height:items.visible-height;
+            items:=ListView{width:parent.width - Measure.scrollbar-gutter;height:parent.height;
+                for i in 40: Text {text:"Запись "+i;height:36px;color:Colors.text;}
+            }
+        }
     }
 }

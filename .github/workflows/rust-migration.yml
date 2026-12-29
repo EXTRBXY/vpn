@@ -99,19 +99,27 @@ jobs:
           $client = Join-Path $PWD 'artifacts/rust-preview/publish/win-x64/NothingVpn.Desktop.Wpf.exe'
           $dir = Join-Path $PWD 'artifacts/ui-previews'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          foreach ($case in @('home','profiles','subscriptions','edit','feed','settings','tun-apps','tun-app-search','diagnostics')) {
+          foreach ($case in @('home','home-offline','profiles','profiles-empty','subscriptions','edit','feed','confirm-profile','confirm-sub','settings-index','settings','dns','proxy','tun','tun-apps','tun-app-search','exceptions','rules','xmux','updates','updates-available','diagnostics')) {
             foreach ($dark in @($false, $true)) {
-              foreach ($compact in @($false,$true)) {
-                $name = $case + $(if ($dark) { '-dark' } else { '-light' }) + $(if ($compact) { '-compact' } else { '-wide' }) + '.png'
+              foreach ($size in @("wide","compact","medium")) {
+                $name = $case + $(if ($dark) { '-dark' } else { '-light' }) + ('-' + $size) + '.png'
                 $file = Join-Path $dir $name
-                $page = $(if ($case -like 'tun-app*') { 'settings' } else { $case })
+                $sections = @{ 'settings-index'=0; 'settings'=1; 'dns'=2; 'proxy'=3; 'tun'=4; 'tun-apps'=5; 'tun-app-search'=5; 'exceptions'=6; 'rules'=7; 'xmux'=8; 'updates'=9; 'updates-available'=9 }
+                $page = $(if ($sections.ContainsKey($case)) { 'settings' } else { $case })
+                if ($case -eq 'home-offline') { $page = 'home' }
+                if ($case -eq 'profiles-empty') { $page = 'profiles' }
+                if ($case -eq 'confirm-profile') { $page = 'edit' }
+                if ($case -eq 'confirm-sub') { $page = 'feed' }
                 $arguments = @('--snapshot', ('"' + $file + '"'), '--page', $page, '--sample-library')
-                if ($case -eq 'settings') { $arguments += @('--section', '1') }
-                if ($case -like 'tun-app*') { $arguments += @('--section', '5') }
+                if ($sections.ContainsKey($case)) { $arguments += @('--section', [string]$sections[$case]) }
                 if ($case -eq 'tun-app-search') { $arguments += '--sample-app-search' }
                 if ($case -eq 'home') { $arguments += '--connected' }
+                if ($case -in @('confirm-profile','confirm-sub')) { $arguments += '--sample-confirm' }
+                if ($case -eq 'profiles-empty') { $arguments += '--sample-empty-library' }
+                if ($case -eq 'updates-available') { $arguments += '--sample-available-update' }
                 if ($dark) { $arguments += '--dark' }
-                if ($compact) { $arguments += '--small' }
+                if ($size -eq 'compact') { $arguments += '--small' }
+                if ($size -eq 'medium') { $arguments += '--medium' }
                 $result = Start-Process -FilePath $client -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
                 if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw "Snapshot failed: $name" }
               }

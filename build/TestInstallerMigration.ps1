@@ -67,6 +67,18 @@ function Assert-DesktopIdentity {
         if ($info.FileDescription -cne $brand -or $info.ProductName -cne $brand) { throw 'Incorrect Rust desktop name' }
         $serviceInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $installed 'NothingVpn.Service.exe'))
         if ($serviceInfo.FileDescription -cne "$brand Service" -or $serviceInfo.ProductName -cne $brand) { throw 'Incorrect Rust service name' }
+        $notices = @{
+            'Lucide-LICENSE.txt' = 'experiments/rust-ui/assets/icons/LICENSE'
+            'IBM-Plex-Sans-OFL.txt' = 'experiments/rust-ui/src/fonts/IBM-Plex-Sans-OFL.txt'
+            'DM-Mono-OFL.txt' = 'experiments/rust-ui/src/fonts/DM-Mono-OFL.txt'
+        }
+        foreach ($name in $notices.Keys) {
+            $actual = Join-Path $installed $name
+            $expected = Join-Path $root $notices[$name]
+            if (-not (Test-Path -LiteralPath $actual) -or (Get-FileHash -LiteralPath $actual).Hash -cne (Get-FileHash -LiteralPath $expected).Hash) {
+                throw "Missing or incorrect UI license: $name"
+            }
+        }
     }
 }
 

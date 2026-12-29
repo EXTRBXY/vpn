@@ -2,6 +2,7 @@
 
 use slint::ComponentHandle;
 mod app_identity;
+mod appearance;
 mod archive;
 mod connection;
 mod desktop;
@@ -30,7 +31,7 @@ slint::slint! {
     export { Preview } from "preview.slint";
     export { Library, Entry, Quota } from "library.slint";
     export { Telemetry, TrafficBar } from "telemetry.slint";
-    export { FieldCheck, ToggleCheck } from "ui-checks.slint";
+    export { FieldCheck, ToggleCheck, StandardCheck } from "ui-checks.slint";
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -75,7 +76,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             window.set_checking(false);
         }
     });
-    ui.set_dark(args.iter().any(|arg| arg == "--dark"));
+    ui.set_dark(args.iter().any(|arg| arg == "--dark") || (live && appearance::load()));
+    appearance::bind(&ui, live);
     if args.iter().any(|arg| arg == "--connected") {
         ui.set_connected(true);
     }
@@ -122,6 +124,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 options.set_discovering(true);
                 options.set_results(options.get_apps());
             }
+            if args.iter().any(|arg| arg == "--sample-confirm") {
+                ui.global::<Library>().set_confirm(true);
+            }
+            if args.iter().any(|arg| arg == "--sample-empty-library") {
+                let lib = ui.global::<Library>();
+                lib.set_profiles(Default::default());
+                lib.set_subscriptions(Default::default());
+                lib.set_quotas(Default::default());
+                ui.set_empty(true);
+            }
+            if args.iter().any(|arg| arg == "--sample-available-update") {
+                let updates = ui.global::<Updates>();
+                updates.set_available(true);
+                updates.set_offer(true);
+                updates.set_tag("v0.9.0 (демо)".into());
+                updates.set_note("Доступна новая версия (демо).".into());
+                updates.set_notes(
+                    "Исправления интерфейса и устойчивости.
+Демонстрационные данные."
+                        .into(),
+                );
+            }
         }
         let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
         let size = if args.iter().any(|arg| arg == "--small") {
@@ -140,6 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else if args.iter().any(|arg| arg == "--smoke-test") {
         verify_field_layout()?;
         verify_toggle_layout()?;
+        verify_ui_standard()?;
         ui.show()?;
         ui.window().take_snapshot()?;
         ui.set_connected(false);
@@ -347,6 +372,94 @@ fn verify_toggle_layout() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn verify_ui_standard() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    let ui = StandardCheck::new()?;
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let press = |key: Key| {
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    };
+    for scale_factor in [1., 1.25, 1.5, 2.] {
+        ui.window()
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        for width in [360., 410., 960.] {
+            ui.window().set_size(slint::LogicalSize::new(width, 400.));
+            for dark in [false, true] {
+                ui.set_dark(dark);
+                ui.window().take_snapshot()?;
+                assert!(
+                    ui.get_valid(),
+                    "Control geometry violated the shared standard"
+                );
+                assert_eq!(ui.get_segment_choice(), 1);
+            }
+        }
+    }
+    ui.window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1. });
+    ui.window().set_size(slint::LogicalSize::new(360., 400.));
+    ui.window().take_snapshot()?;
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: slint::LogicalPosition::new(ui.get_select_x(), ui.get_select_y()),
+        delta_x: 0.,
+        delta_y: -96.,
+    });
+    assert_eq!(
+        ui.get_select_choice(),
+        1,
+        "Scrolling a closed selector must not change its value"
+    );
+    click(ui.get_select_x(), ui.get_select_y());
+    press(Key::DownArrow);
+    press(Key::Escape);
+    assert_eq!(ui.get_select_choice(), 1, "Escape must not change a value");
+    assert_eq!(ui.get_select_commits(), 0);
+    click(ui.get_select_x(), ui.get_select_y());
+    press(Key::DownArrow);
+    press(Key::Return);
+    assert_eq!(ui.get_select_choice(), 2);
+    assert_eq!(ui.get_select_commits(), 1);
+    click(ui.get_select_x(), ui.get_select_y());
+    press(Key::Return);
+    assert_eq!(
+        ui.get_select_commits(),
+        1,
+        "Reselecting same item is a no-op"
+    );
+    let scroll = |x, y| {
+        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(x, y),
+            delta_x: 0.,
+            delta_y: -96.,
+        });
+    };
+    scroll(ui.get_form_x(), ui.get_form_center_y());
+    assert!(
+        ui.get_form_y() < 0.,
+        "Form should scroll without overlaying its contents"
+    );
+    scroll(ui.get_list_x(), ui.get_list_center_y());
+    assert!(ui.get_list_y() < 0., "Virtualized list should scroll");
+    let was = ui.get_list_y();
+    click(ui.get_scrollbar_x(), ui.get_scrollbar_bottom());
+    assert!(
+        ui.get_list_y() < was,
+        "Scrollbar track click should move content"
+    );
+    ui.window().take_snapshot()?;
+    Ok(())
+}
+
 fn sample_panels(ui: &Preview) {
     use nothing_vpn_storage::{AppState, DomainException, RuleAction, RuleSet};
     let mut state = AppState::default();
@@ -382,6 +495,15 @@ fn sample_panels(ui: &Preview) {
     journal::event("app", 2, "Клиент запущен.");
     journal::event("app/subscriptions", 2, "Обновлена одна подписка.");
     journal::event("app/connection", 2, "VPN подключён.");
+    for i in 0..24 {
+        journal::event(
+            "sing-box",
+            2,
+            &format!(
+                "Демонстрационная запись {i:02} · соединение через выбранный профиль. Проверка длинной строки в журнале."
+            ),
+        );
+    }
     ui.set_service_message("Служба доступна. VPN подключён.".into());
     ui.global::<Journal>().invoke_command("refresh".into());
 }

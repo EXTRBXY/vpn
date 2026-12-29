@@ -1,3 +1,4 @@
+import { ScrollView as NativeScrollView, ListView as NativeListView } from "std-widgets.slint";
 import "fonts/IBMPlexSans_400Regular.ttf";
 import "fonts/IBMPlexSans_700Bold.ttf";
 import "fonts/DMMono_400Regular.ttf";
@@ -33,6 +34,12 @@ export global Measure {
     out property <length> toggle-h: 24px;
     out property <length> toggle-thumb: 16px;
     out property <length> focus-width: 2px;
+    out property <length> focus-inset: 3px;
+    out property <length> field-padding: 12px;
+    out property <length> gap: 8px;
+    out property <length> section-gap: 16px;
+    out property <length> scrollbar-gutter: 16px;
+    out property <length> scrollbar-width: 6px;
 }
 
 export component Caption inherits Text {
@@ -52,48 +59,53 @@ export component SectionTitle inherits HorizontalLayout {
     Text { text:root.title; font-size:12px; font-weight:700; color:Colors.text; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
 }
 
-// Все символы — оригинальная векторная геометрия на общей сетке 24×24.
-// Старые коды остаются лишь как стабильные идентификаторы существующих элементов.
+// Единая геометрия Lucide 24×24, stroke 2; файлы фиксированной версии
+// хранятся локально. Цвет задаёт тема и состояние, не сам SVG.
 export component Icon inherits Rectangle {
     in property <string> text;
     in property <length> font-size:18px;
     in property <color> ink:Colors.secondary;
+    private property <image> empty;
     accessible-role:none;
-    Path {
-        x:(parent.width - self.width)/2; y:(parent.height - self.height)/2;
-        width:root.font-size;height:root.font-size;
-        viewbox-width:24;viewbox-height:24;stroke:root.ink;stroke-width:1.55px;
-        stroke-line-cap:round;stroke-line-join:round;
-        commands:
-            root.text == "\u{E80F}" ? "M3 11 L12 3 L21 11 M6 9 V21 H10 V15 H14 V21 H18 V9" :
-            root.text == "\u{E968}" ? "M4 5 H20 V20 H4 Z M8 5 V2 M16 5 V2 M8 10 H16 M8 14 H16 M8 18 H13" :
-            root.text == "\u{E713}" ? "M10 3 H14 L15 6 L18 7 L21 6 L22 10 L20 12 L22 14 L21 18 L18 17 L15 18 L14 21 H10 L9 18 L6 17 L3 18 L2 14 L4 12 L2 10 L3 6 L6 7 L9 6 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9" :
-            root.text == "\u{E9D9}" ? "M3 3 H21 V21 H3 Z M6 16 L9 10 L12 14 L15 7 L18 11" :
-            root.text == "\u{E708}" ? "M12 3 A9 9 0 1 0 21 12 A7 7 0 0 1 12 3 Z" :
-            root.text == "\u{E70F}" ? "M4 16 L16 4 L20 8 L8 20 L3 21 Z M14 6 L18 10" :
-            root.text == "\u{E710}" ? "M12 4 V20 M4 12 H20" :
-            root.text == "\u{E71D}" ? "M4 4 H20 V14 H4 Z M12 14 V19 M7 19 H17 M9 10 H15" :
-            root.text == "\u{E72B}" ? "M20 12 H4 M4 12 L11 5 M4 12 L11 19" :
-            root.text == "\u{E72C}" ? "M20 9 A8 8 0 0 0 6 6 L3 9 M3 9 V3 M3 9 H9 M4 15 A8 8 0 0 0 18 18 L21 15 M21 15 V21 M21 15 H15" :
-            root.text == "\u{E72E}" ? "M6 10 H18 V21 H6 Z M9 10 V7 A3 3 0 0 1 15 7 V10" :
-            root.text == "\u{E73E}" ? "M4 12 L9 17 L20 6" :
-            root.text == "\u{E74D}" ? "M4 6 H20 M7 6 L8 21 H16 L17 6 M9 6 V3 H15 V6 M10 10 V17 M14 10 V17" :
-            root.text == "\u{E76C}" ? "M9 5 L16 12 L9 19" :
-            root.text == "\u{E774}" ? "M4 4 H20 V10 H4 Z M4 14 H20 V20 H4 Z M7 7 H9 M7 17 H9 M13 7 H17 M13 17 H17" :
-            root.text == "\u{E77F}" ? "M8 5 H4 V21 H20 V5 H16 M8 3 H16 V7 H8 Z M8 12 H16 M8 16 H14" :
-            root.text == "\u{E7A7}" ? "M4 10 H15 A5 5 0 0 1 15 20 H10 M4 10 L10 4 M4 10 L10 16" :
-            root.text == "\u{E7B3}" ? "M2 12 Q12 1 22 12 Q12 23 2 12 Z M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9" :
-            root.text == "\u{ED1A}" ? "M2 12 Q12 1 22 12 Q12 23 2 12 Z M3 3 L21 21" :
-            root.text == "\u{E7E8}" ? "M10 3 H4 V21 H10 M10 12 H21 M17 8 L21 12 L17 16" :
-            root.text == "\u{E839}" ? "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 H21 M12 3 Q5 12 12 21 Q19 12 12 3" :
-            root.text == "\u{E895}" ? "M4 16 V21 H20 V16 M12 3 V16 M7 11 L12 16 L17 11" :
-            root.text == "\u{E8AB}" ? "M3 12 H9 L14 5 H20 M9 12 L14 19 H20 M17 2 L20 5 L17 8 M17 16 L20 19 L17 22" :
-            root.text == "\u{E8C8}" ? "M8 3 H20 V16 H17 M4 8 H16 V21 H4 Z" :
-            root.text == "\u{E8BC}" ? "M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z" :
-            root.text == "\u{E8E5}" ? "M3 5 H10 L12 8 H21 V20 H3 Z M6 12 H18" :
-            root.text == "\u{E8F7}" ? "M4 3 H20 V21 H4 Z M8 8 H16 M8 12 H16 M8 16 H14" :
-            root.text == "\u{E8FD}" ? "M4 5 H20 M4 12 H20 M4 19 H20 M8 3 V7 M15 10 V14 M10 17 V21" :
-            "";
+    Image {
+        x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+        width:max(0px,min(root.font-size,min(root.width,root.height)));height:self.width;image-fit:contain;
+        colorize:root.ink;visible:root.text!="";
+        source:
+            root.text == "house" ? @image-url("../assets/icons/house.svg") :
+            root.text == "clipboard-list" ? @image-url("../assets/icons/clipboard-list.svg") :
+            root.text == "settings" ? @image-url("../assets/icons/settings.svg") :
+            root.text == "activity" ? @image-url("../assets/icons/activity.svg") :
+            root.text == "moon" ? @image-url("../assets/icons/moon.svg") :
+            root.text == "pencil" ? @image-url("../assets/icons/pencil.svg") :
+            root.text == "plus" ? @image-url("../assets/icons/plus.svg") :
+            root.text == "monitor" ? @image-url("../assets/icons/monitor.svg") :
+            root.text == "arrow-left" ? @image-url("../assets/icons/arrow-left.svg") :
+            root.text == "refresh-cw" ? @image-url("../assets/icons/refresh-cw.svg") :
+            root.text == "lock" ? @image-url("../assets/icons/lock.svg") :
+            root.text == "check" ? @image-url("../assets/icons/check.svg") :
+            root.text == "trash-2" ? @image-url("../assets/icons/trash-2.svg") :
+            root.text == "chevron-right" ? @image-url("../assets/icons/chevron-right.svg") :
+            root.text == "server" ? @image-url("../assets/icons/server.svg") :
+            root.text == "clipboard" ? @image-url("../assets/icons/clipboard.svg") :
+            root.text == "undo-2" ? @image-url("../assets/icons/undo-2.svg") :
+            root.text == "eye" ? @image-url("../assets/icons/eye.svg") :
+            root.text == "eye-off" ? @image-url("../assets/icons/eye-off.svg") :
+            root.text == "log-out" ? @image-url("../assets/icons/log-out.svg") :
+            root.text == "globe" ? @image-url("../assets/icons/globe.svg") :
+            root.text == "download" ? @image-url("../assets/icons/download.svg") :
+            root.text == "route" ? @image-url("../assets/icons/route.svg") :
+            root.text == "copy" ? @image-url("../assets/icons/copy.svg") :
+            root.text == "grid-2x2" ? @image-url("../assets/icons/grid-2x2.svg") :
+            root.text == "folder-open" ? @image-url("../assets/icons/folder-open.svg") :
+            root.text == "file-text" ? @image-url("../assets/icons/file-text.svg") :
+            root.text == "sliders-horizontal" ? @image-url("../assets/icons/sliders-horizontal.svg") :
+            root.text == "network" ? @image-url("../assets/icons/network.svg") :
+            root.text == "list-tree" ? @image-url("../assets/icons/list-tree.svg") :
+            root.text == "git-merge" ? @image-url("../assets/icons/git-merge.svg") :
+            root.text == "power" ? @image-url("../assets/icons/power.svg") :
+            root.text == "chevron-down" ? @image-url("../assets/icons/chevron-down.svg") :
+            root.empty;
     }
 }
 
@@ -142,8 +154,18 @@ export component Action inherits Rectangle {
         focus-changed-event=>{if(!self.has-focus){root.key-held=false;}else{root.focus-visible=!root.pointer-focus;}}
     }
     if root.keyboard-focused&&!root.own-focus-indicator: Rectangle {
-        x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
+        x:Measure.focus-inset;y:Measure.focus-inset;width:max(0px,parent.width - 2*Measure.focus-inset);height:max(0px,parent.height - 2*Measure.focus-inset);
         border-width:Measure.focus-width;border-color:root.focus-color;
+    }
+}
+
+// Consistent component tooltips, with text kept as plain text.
+export component TipBox inherits Rectangle {
+    in property <string> text;
+    background:Colors.surface;border-width:1px;border-color:Colors.outline;
+    HorizontalLayout {
+        padding:Measure.gap;
+        Text {text:root.text;color:Colors.text;font-size:12px;wrap:word-wrap;max-width:280px;}
     }
 }
 
@@ -174,6 +196,7 @@ export component NavButton inherits Action {
     in property <string> glyph;
     in property <bool> selected;
     in property <bool> show-label:false;
+    Tooltip { TipBox{text:root.label;} }
     width: show-label?116px:Measure.control;
     height:Measure.control;
     background:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:root.selected?Colors.active:transparent;
@@ -216,9 +239,9 @@ export component Item inherits Action {
             overflow:elide;horizontal-stretch:root.value==""?0:1;horizontal-alignment:right;vertical-alignment:center;
         }
         Icon {
-            width:16px;font-size:root.choice?16px:13px;
+            width:16px;font-size:16px;
             ink:root.choice?Colors.blue:Colors.secondary;
-            text:root.choice?(root.selected?"\u{E73E}":""):(root.enabled?"\u{E76C}":"\u{E72E}");
+            text:root.choice?(root.selected?"check":""):(root.enabled?"chevron-right":"lock");
         }
     }
 }
@@ -257,13 +280,13 @@ export component Segmented inherits Rectangle {
     border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
     property <length> pitch:root.width/max(1,root.choices.length);
     property <length> inset:Measure.inset;
-    property <length> thumb-w:root.pitch - 2*root.inset;
+    property <length> thumb-w:max(0px,root.pitch - 2*root.inset);
+    out property <bool> geometry-valid: root.inset >= Measure.focus-width && root.thumb-w + 2*root.inset == root.pitch && root.height > 2*root.inset;
     if root.choice>=0&&root.choice<root.choices.length: Rectangle {
         x:root.choice*root.pitch+root.inset;y:root.inset;
         width:root.thumb-w;height:root.height - 2*root.inset;
         background:root.enabled||root.read-only-highlight?Colors.active:Colors.subtle;
         animate x{duration:200ms;easing:cubic-bezier(0.20,0.75,0.30,1.0);}
-        Rectangle { x:6px;y:parent.height - 2px;width:max(0px,parent.width - 12px);height:1px;background:root.enabled||root.read-only-highlight?Colors.blue:Colors.line; }
     }
     for option[i] in root.choices: choice-hit:=Action {
         x:i*root.pitch;y:0px;width:root.pitch;height:100%;label:option;enabled:root.enabled;keyboard-enabled:false;
@@ -280,7 +303,7 @@ export component Segmented inherits Rectangle {
         clicked=>{root.pointer-focus=true;root.focus-visible=false;nav-focus.focus();root.pointer-focus=false;root.select-choice(i);}
     }
     if nav-focus.has-focus&&root.focus-visible&&root.enabled&&root.choice>=0: Rectangle {
-        x:root.choice*root.pitch+2px;y:2px;width:max(0px,root.pitch - 4px);height:parent.height - 4px;
+        x:root.choice*root.pitch+root.inset;y:root.inset;width:max(0px,root.thumb-w);height:parent.height - 2*root.inset;
         border-width:Measure.focus-width;border-color:Colors.blue;
     }
 }
@@ -288,18 +311,22 @@ export component Segmented inherits Rectangle {
 export component Toggle inherits Action {
     in-out property <bool> checked;
     in property <string> title;
+    in property <string> description;
     in property <bool> commit-on-click:true;
     callback toggled();
     label:title;accessible-role:checkbox;accessible-checked:checked;
-    height:Measure.primary;
+    accessible-description:description;
+    height:root.description==""?Measure.primary:64px;
     own-focus-indicator:true;
-    private property <length> control-padding:12px;
+    private property <length> control-padding:Measure.field-padding;
     private property <length> track-x:max(control-padding,root.width - control-padding - Measure.toggle-w);
     // Вся строка кликабельна, фокус клавиатуры принадлежит самому контролу.
     background:root.enabled&&root.hover?Colors.hover:transparent;
-    if root.title!="": Text {
-        x:root.control-padding;y:0px;height:100%;width:max(0px,root.track-x - root.control-padding - 12px);
-        text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:13px;
+    if root.title!="": VerticalLayout {
+        x:root.control-padding;y:0px;height:100%;width:max(0px,root.track-x - root.control-padding - Measure.field-padding);
+        alignment:center;spacing:2px;
+        Text {text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:16px;}
+        if root.description!="": Text {text:root.description;color:root.enabled?Colors.secondary:Colors.disabled;wrap:word-wrap;font-size:12px;overflow:elide;}
     }
     if root.keyboard-focused: Rectangle {
         x:root.track-x - 4px;y:(root.height - Measure.toggle-h)/2 - 4px;
@@ -330,11 +357,7 @@ export component PowerButton inherits Action {
         fill:!root.enabled?Colors.disabled:root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue;
         commands:"M0 0 L\{root.width/1px} 0 L\{root.width/1px} \{(root.height - 12px)/1px} L\{(root.width - 12px)/1px} \{root.height/1px} L0 \{root.height/1px} Z";
     }
-    Path {
-        x:12px;y:(parent.height - 24px)/2;width:24px;height:24px;viewbox-width:24;viewbox-height:24;
-        stroke:Colors.on-accent;stroke-width:1.8px;stroke-line-cap:round;
-        commands:"M12 2 L12 11 M6.8 5 A9 9 0 1 0 17.2 5";
-    }
+    Icon {x:12px;y:(parent.height - 24px)/2;width:24px;height:24px;text:"power";font-size:24px;ink:Colors.on-accent;}
     Text { x:44px;y:0px;width:parent.width - 56px;height:100%;text:root.text;vertical-alignment:center;font-weight:700;color:Colors.on-accent;overflow:elide;font-size:14px; }
 }
 // Текст может быть шире видимой области, но никогда не влияет на размеры формы.
@@ -375,5 +398,260 @@ export component ClippedEditor inherits Rectangle {
             }
         }
         edited => { root.edited(); }
+    }
+}
+
+export component Pill inherits Action {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> prominent;
+    in property <bool> danger;
+    in property <string> tip;
+    Tooltip { TipBox{text:root.tip==""?root.text:root.tip;} }
+    label:text;height:Measure.control;
+    focus-color:root.prominent?Colors.on-accent:Colors.blue;
+    border-width:root.prominent || !root.enabled ? 0px : 1px;
+    border-color:!root.enabled?Colors.line:root.prominent?Colors.blue:root.primary?Colors.blue:Colors.outline;
+    background:!root.enabled?Colors.surface:root.prominent?(root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue):root.down?Colors.subtle:root.hover?Colors.hover:root.primary?Colors.active:Colors.canvas;
+    Text {
+        x:6px;y:0px;width:max(0px,parent.width - 12px);height:100%;
+        text:root.text;color:!root.enabled?Colors.disabled:root.danger?Colors.warning:root.prominent?Colors.on-accent:root.primary||root.prominent?Colors.blue:Colors.text;
+        font-size:13px;font-weight:root.primary||root.prominent?700:400;
+        vertical-alignment:center;horizontal-alignment:center;overflow:elide;
+    }
+}
+
+export component FormFooter inherits VerticalLayout {
+    in property <bool> wide;
+    spacing:Measure.gap;
+    Divider{}
+    HorizontalLayout {
+        spacing:Measure.gap;
+        if root.wide:Rectangle{horizontal-stretch:1;}
+        @children
+    }
+}
+
+export component FormField inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> secret;
+    in property <bool> enabled:true;
+    callback paste();
+    callback copy();
+    in-out property <string> value <=> viewport.text;
+    in-out property <bool> show;
+    // Диагностика геометрии, используемая smoke-test с длинной тестовой строкой.
+    out property <bool> content-bounded: body.width <= root.width
+        && viewport.x >= 0px && viewport.width >= 1px
+        && viewport.x + viewport.width <= body.width - (root.secret ? 84px : 0px);
+    min-width: 0px;
+    spacing:Measure.inset;
+    height:root.secret?68px:64px;
+    HorizontalLayout {
+        height:root.secret?24px:20px;
+        spacing:Measure.inset;
+        Text {
+            text:root.title;color:Colors.secondary;font-size:13px;
+            vertical-alignment:center;overflow:elide;horizontal-stretch:1;
+        }
+        // Вставка явно подписана и вынесена из поля: она заменяет черновик.
+        if root.secret: Action {
+            width:88px;height:24px;
+            label:"Вставить из буфера";enabled:root.enabled;
+            background:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+            HorizontalLayout {
+                padding-left:4px;padding-right:4px;spacing:Measure.inset;
+                Icon { text:"clipboard";width:16px;font-size:16px;ink:Colors.blue; }
+                Text { text:"Вставить";color:Colors.blue;font-size:13px;vertical-alignment:center; }
+            }
+            clicked => { root.paste(); }
+        }
+    }
+    body := Rectangle {
+        min-width: 0px; clip: true;
+        background:Colors.surface;
+        border-width:viewport.has-focus?2px:1px;
+        border-color:viewport.has-focus?Colors.blue:Colors.outline;
+        // Фиксированные места под действия; ширина строки (в том числе маски)
+        // не участвует в расчёте полей или ширины окна.
+        viewport := ClippedEditor {
+            x: Measure.field-padding; y: 1px; height: max(0px, parent.height - 2px);
+            width: max(0px, parent.width - (root.secret ? 96px : 24px));
+            hint: root.hint;
+            label: root.title;
+            input-type: root.secret && !root.show ? password : text;
+            enabled: root.enabled;
+        }
+        if root.secret: NavButton {
+            x: parent.width - 80px; y: (parent.height - self.height) / 2;
+            width:36px;height:32px;
+            glyph: root.show ? "eye-off" : "eye";
+            label: root.show ? "Скрыть" : "Показать";
+            enabled: root.enabled;
+            clicked => { root.show = !root.show; }
+        }
+        if root.secret: NavButton {
+            x: parent.width - 40px; y: (parent.height - self.height) / 2;
+            width:36px;height:32px;
+            label: "Копировать ссылку"; glyph: "copy";
+            enabled: root.enabled && root.value != "";
+            clicked => { root.copy(); }
+        }
+    }
+}
+
+// Reserved gutter: the thumb never overlays text or clipped controls. The native
+// viewport retains wheel/touch scrolling and ListView's lazy delegates.
+component VerticalBar inherits Rectangle {
+    in property <length> extent;
+    in property <length> visible-extent;
+    in-out property <length> offset;
+    private property <length> maximum: max(0px, extent - visible-extent);
+    private property <length> thumb-height: min(root.height,max(24px,root.height * visible-extent/max(1px,extent)));
+    private property <length> travel: max(0px,root.height - root.thumb-height);
+    private property <length> thumb-y: maximum>0px?travel*max(0,min(1,-offset/maximum)):0px;
+    visible:maximum>0px;
+    width:Measure.scrollbar-gutter;
+    accessible-role:none;
+    Rectangle {
+        x:(parent.width - Measure.scrollbar-width)/2;y:0px;width:Measure.scrollbar-width;height:100%;background:Colors.subtle;
+        Rectangle {
+            x:0px;y:root.thumb-y;width:100%;height:root.thumb-height;
+            background:drag.pressed||drag.has-hover?Colors.blue:Colors.outline;
+        }
+    }
+    drag:=TouchArea {
+        property <length> start-offset;
+        property <length> start-y;
+        property <length> start-maximum;
+        mouse-cursor:root.maximum>0px?pointer:default;
+        pointer-event(event)=>{
+            if(event.kind==PointerEventKind.down && event.button==PointerEventButton.left){
+                if(self.mouse-y<root.thumb-y || self.mouse-y>root.thumb-y+root.thumb-height){
+                    root.offset=-max(0px,min(root.maximum,(self.mouse-y - root.thumb-height/2)*root.maximum/max(1px,root.travel)));
+                }
+                self.start-y=self.mouse-y;self.start-offset=root.offset;self.start-maximum=root.maximum;
+            }
+        }
+        moved=>{
+            if(self.pressed){
+                if(self.start-maximum!=root.maximum){self.start-y=self.mouse-y;self.start-offset=root.offset;self.start-maximum=root.maximum;}
+                root.offset=max(-root.maximum,min(0px,self.start-offset - (self.mouse-y - self.start-y)*root.maximum/max(1px,root.travel)));
+            }
+        }
+        scroll-event(event)=>{
+            if(event.delta-y!=0px){root.offset=max(-root.maximum,min(0px,root.offset+event.delta-y));return accept;}
+            return reject;
+        }
+    }
+}
+
+export component ScrollView inherits Rectangle {
+    min-width:0px;min-height:50px;horizontal-stretch:1;vertical-stretch:1;
+    in-out property <length> content-y <=> view.content-y;
+    out property <length> content-height <=> view.content-height;
+    out property <length> visible-height <=> view.visible-height;
+    out property <bool> layout-valid: view.x + view.width <= bar.x && bar.x + bar.width <= root.width;
+    view:=NativeScrollView {
+        x:0px;y:0px;width:max(0px,root.width - Measure.scrollbar-gutter);height:root.height;
+        horizontal-scrollbar-policy:always-off;vertical-scrollbar-policy:always-off;
+        content-width:self.width;
+        @children
+    }
+    bar:=VerticalBar {
+        x:root.width - self.width;y:0px;height:root.height;
+        extent:view.content-height;visible-extent:view.visible-height;offset<=>root.content-y;
+    }
+}
+
+// Keep the virtualized native ListView as a direct parent of each repeater.
+// The shared frame is separate because Slint requires a single direct 'for'.
+export component ListView inherits NativeListView {
+    x:0px;y:0px;
+    horizontal-scrollbar-policy:always-off;vertical-scrollbar-policy:always-off;
+    content-width:self.width;
+}
+export component ListFrame inherits Rectangle {
+    min-width:0px;min-height:50px;horizontal-stretch:1;vertical-stretch:1;
+    in-out property <length> content-y;
+    in property <length> content-height;
+    in property <length> visible-height;
+    @children
+    VerticalBar {
+        x:root.width - self.width;y:0px;height:root.height;
+        extent:root.content-height;visible-extent:root.visible-height;offset<=>root.content-y;
+    }
+}
+
+// One explicit selection control; changing the mouse wheel over a form does
+// not change settings. Arrow keys move the pending choice; Enter commits.
+export component Select inherits Action {
+    in property <[string]> model;
+    in-out property <int> current-index:0;
+    in property <bool> commit-on-select:true;
+    callback selected(int);
+    private property <int> pending:root.current-index;
+    private property <bool> expanded;
+    label:root.current-index>=0&&root.current-index<root.model.length?root.model[root.current-index]:"Выбрать";
+    accessible-role:combobox;
+    accessible-expandable:true;
+    accessible-expanded:root.expanded;
+    accessible-value:root.label;
+    accessible-action-expand=>{root.open();}
+    height:Measure.control;min-width:0px;horizontal-stretch:1;
+    background:!root.enabled?Colors.surface:root.down?Colors.subtle:root.hover?Colors.hover:Colors.surface;
+    border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
+    public function open() {
+        if(root.enabled&&root.model.length>0){
+            root.pending=max(0,min(root.model.length - 1,root.current-index));
+            popup.show();
+        }
+    }
+    public function choose(i:int) {
+        if(root.enabled&&i>=0&&i<root.model.length&&i!=root.current-index){
+            if(root.commit-on-select){root.current-index=i;}
+            root.selected(i);
+        }
+        popup.close();
+    }
+    clicked=>{root.open();}
+    HorizontalLayout {
+        padding-left:Measure.field-padding;padding-right:Measure.field-padding;spacing:Measure.gap;
+        Text {text:root.label;color:root.enabled?Colors.text:Colors.disabled;font-size:13px;overflow:elide;vertical-alignment:center;horizontal-stretch:1;min-width:0px;}
+        Icon {width:16px;height:16px;cross-axis-self-alignment:center;text:"chevron-down";font-size:16px;ink:root.enabled?Colors.secondary:Colors.disabled;}
+    }
+    popup:=PopupWindow {
+        x:0px;y:root.height+2px;width:root.width;height:root.model.length*36px+8px;
+        close-policy:close-on-click-outside;forward-focus:popup-focus;
+        popup-focus:=FocusScope {
+            focus-changed-event=>{root.expanded=self.has-focus;}
+            key-pressed(event)=>{
+                if(event.text==Key.UpArrow){root.pending=max(0,root.pending - 1);return accept;}
+                if(event.text==Key.DownArrow){root.pending=min(root.model.length - 1,root.pending+1);return accept;}
+                if(event.text==Key.Home){root.pending=0;return accept;}
+                if(event.text==Key.End){root.pending=root.model.length - 1;return accept;}
+                if(event.text==Key.Return||event.text==Key.Space){root.choose(root.pending);return accept;}
+                if(event.text==Key.Escape){popup.close();return accept;}
+                return reject;
+            }
+            Rectangle {
+                background:Colors.canvas;border-width:1px;border-color:Colors.outline;
+                VerticalLayout {
+                    padding:4px;spacing:0px;
+                    for name[i] in root.model:Action {
+                        label:name;height:36px;keyboard-enabled:false;
+                        accessible-role:radio-button;accessible-checked:i==root.current-index;
+                        background:self.down?Colors.subtle:self.hover||i==root.pending?Colors.active:Colors.canvas;
+                        HorizontalLayout {
+                            padding-left:8px;padding-right:8px;spacing:8px;
+                            Text {text:name;vertical-alignment:center;color:i==root.current-index?Colors.blue:Colors.text;font-weight:i==root.current-index?700:400;overflow:elide;horizontal-stretch:1;}
+                            Icon {width:16px;text:i==root.current-index?"check":"";ink:Colors.blue;font-size:16px;}
+                        }
+                        clicked=>{root.choose(i);}
+                    }
+                }
+            }
+        }
     }
 }

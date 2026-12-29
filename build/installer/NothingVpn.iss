@@ -84,6 +84,11 @@ Source: "{#PublishDir}\{#MyServiceExeName}"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#PublishDir}\sing-box.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\xray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\xray-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef RustClient
+Source: "{#PublishDir}\Lucide-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\IBM-Plex-Sans-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\DM-Mono-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 Source: "{#PublishDir}\wintun.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#PublishDir}\*.pdb"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 

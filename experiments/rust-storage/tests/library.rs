@@ -342,3 +342,23 @@ fn error_in_state_rolls_back_both_files() {
     );
     assert!(store.subscriptions().unwrap().value == [previous]);
 }
+
+#[test]
+fn appearance_roundtrip_is_encrypted_and_does_not_change_shared_state() {
+    let temp = Temp::new();
+    let store = temp.store();
+    assert_eq!(store.load_dark_theme().unwrap(), None);
+    assert!(!temp.0.join("appearance.json").exists());
+    store.save_dark_theme(true).unwrap();
+    assert_eq!(temp.store().load_dark_theme().unwrap(), Some(true));
+    assert!(
+        fs::read(temp.0.join("appearance.json"))
+            .unwrap()
+            .starts_with(b"NV1")
+    );
+    store.save_dark_theme(false).unwrap();
+    assert_eq!(temp.store().load_dark_theme().unwrap(), Some(false));
+    assert!(temp.0.join("appearance.json.bak").exists());
+    assert!(!temp.0.join("state.json").exists());
+    assert!(!temp.0.join("profiles.json").exists());
+}

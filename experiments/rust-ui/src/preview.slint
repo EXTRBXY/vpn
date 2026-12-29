@@ -1,8 +1,8 @@
-import { Colors, Measure, Brand, NavButton, Panel, Item, Divider } from "controls.slint";
+import { Colors, Measure, Brand, NavButton, Panel, Item, Divider, ScrollView, ListView, ListFrame, Pill } from "controls.slint";
 import { HomeDashboard } from "home.slint";
-import { LibraryPanel, Library, Pill } from "library.slint";
+import { LibraryPanel, Library } from "library.slint";
 import { Options, SettingsPanel, JournalPanel, Updates } from "panels.slint";
-import { ListView, Palette } from "std-widgets.slint";
+import { Palette } from "std-widgets.slint";
 
 export component Preview inherits Window {
     title: Library.live || Library.active ? "Connecting Bridge" : "Connecting Bridge  ·  Демо";
@@ -45,6 +45,7 @@ export component Preview inherits Window {
     callback check-service();
     in-out property <bool> empty;
     in-out property <bool> dark <=> Colors.dark;
+    callback theme-changed(bool);
     init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     in-out property <int> page: 0;
@@ -65,7 +66,7 @@ export component Preview inherits Window {
     private property <[string]> profiles: local-data ? saved-profiles : ["Хельсинки", "Франкфурт", "Амстердам"];
     private property <[string]> modes: ["Прокси", "TUN · Весь трафик", "TUN · Приложения"];
     private property <[string]> pages: ["Главная", "Профили", "Настройки", "Диагностика", "Режим"];
-    private property <[string]> icons: ["\u{E80F}", "\u{E968}", "\u{E713}", "\u{E9D9}"];
+    private property <[string]> icons: ["house", "clipboard-list", "settings", "activity"];
     private property <string> current:empty?"Нет профилей":selected<0||selected>=profiles.length?"Выбрать профиль":profiles[selected];
     private property <bool> wide:root.width>=800px;
     private property <bool> compact:root.width<540px;
@@ -169,32 +170,34 @@ export component Preview inherits Window {
         }
 
         if root.library-page: LibraryPanel { page <=> root.page; selected: root.selected; }
-        if root.page == 2 && Library.active: SettingsPanel { dark <=> root.dark; apps-mode: root.mode == 2; connected: root.connected; working: root.working; }
+        if root.page == 2 && Library.active: SettingsPanel { dark <=> root.dark; apps-mode: root.mode == 2; connected: root.connected; working: root.working; theme-changed(value)=>{root.theme-changed(value);} }
         if root.page == 3 && Library.active: JournalPanel { status: root.service-message; checking: root.checking; check => { root.check-service(); } }
         if root.page != 0 && !root.library-page && !(Library.active && (root.page == 2 || root.page == 3)): VerticalLayout {
             padding-top: 20px; spacing: 16px;
             Text { text: root.pages[root.page]; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
             if root.page == 1 && !root.empty: Panel {
                 height: min(root.profiles.length, 4) * 56px + 12px;
-                ListView {
-                    x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px;
+                ListFrame { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px;
+                content-y<=>rows.content-y;content-height:rows.content-height;visible-height:rows.visible-height;
+                rows:=ListView {width:max(0px,parent.width - Measure.scrollbar-gutter);height:parent.height;
                     for entry[i] in root.profiles: Item {
-                        title: entry; glyph: "\u{E774}";
+                        title: entry; glyph: "server";
                         choice: true; selected: i == root.selected;
                         enabled: !root.locked;
                         clicked => { root.choose(i); }
                     }
                 }
             }
+            }
             if (root.page == 1 && root.empty) || root.page == 4: Panel {
                 VerticalLayout {
                     padding: 6px;
                     if root.page == 1 && root.empty: Item {
-                        title: "Вернуть тестовые профили"; glyph: "\u{E710}";
+                        title: "Вернуть тестовые профили"; glyph: "plus";
                         clicked => { root.reset-demo(); }
                     }
                     for entry[i] in (root.page == 4 ? root.modes : []): Item {
-                        title: entry; glyph: "\u{E8AB}";
+                        title: entry; glyph: "route";
                         choice: true; selected: i == root.mode;
                         enabled: !root.connected;
                         clicked => { root.choose(i); }
@@ -209,12 +212,12 @@ export component Preview inherits Window {
                 VerticalLayout {
                     padding: 6px;
                     Item {
-                        title: "Тёмная тема"; glyph: "\u{E708}"; choice: true; selected: root.dark;
+                        title: "Тёмная тема"; glyph: "moon"; choice: true; selected: root.dark;
                         clicked => { root.dark = !root.dark; }
                     }
 
                     if !root.local-data && !Library.active: Item {
-                        title: "Пустой список профилей"; glyph: "\u{E8FD}";
+                        title: "Пустой список профилей"; glyph: "sliders-horizontal";
                         choice: true; selected: root.empty; enabled: !root.connected;
                         clicked => { root.empty = !root.empty; }
                     }
@@ -232,11 +235,11 @@ export component Preview inherits Window {
                     }
                     Item {
                         title: root.loading ? "Чтение…" : (root.local-data ? "Обновить данные" : "Загрузить с диска");
-                        glyph: "\u{E8E5}"; enabled: !root.loading;
+                        glyph: "folder-open"; enabled: !root.loading;
                         clicked => { root.read-storage(); }
                     }
                     if root.local-data: Item {
-                        title: "Вернуть демо"; glyph: "\u{E7A7}"; enabled: !root.loading;
+                        title: "Вернуть демо"; glyph: "undo-2"; enabled: !root.loading;
                         clicked => { root.reset-demo(); }
                     }
                 }
@@ -249,7 +252,7 @@ export component Preview inherits Window {
                     Divider {}
                     Item {
                         title: root.checking ? "Проверяем…" : "Запросить состояние";
-                        glyph: "\u{E72C}"; enabled: !root.checking;
+                        glyph: "refresh-cw"; enabled: !root.checking;
                         clicked => { root.check-service(); }
                     }
                 }
