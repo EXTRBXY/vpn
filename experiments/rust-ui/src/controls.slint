@@ -37,6 +37,7 @@ export global Measure {
     out property <length> focus-inset: 3px;
     out property <length> field-padding: 12px;
     out property <length> gap: 8px;
+    out property <length> micro: 2px;
     out property <length> section-gap: 16px;
     out property <length> scrollbar-gutter: 16px;
     out property <length> scrollbar-width: 6px;
@@ -54,7 +55,7 @@ export component Code inherits Caption {
 }
 export component SectionTitle inherits HorizontalLayout {
     in property <string> title;
-    spacing:8px;
+    spacing:Measure.gap;
     height:24px;
     Text { text:root.title; font-size:12px; font-weight:700; color:Colors.text; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
 }
@@ -171,7 +172,7 @@ export component TipBox inherits Rectangle {
 
 export component Brand inherits HorizontalLayout {
     in property <bool> expanded;
-    spacing:8px;
+    spacing:Measure.gap;
     Image {
         source: @image-url("../assets/connecting-bridge.png");
         width: root.expanded ? 34px : 30px;
@@ -199,14 +200,27 @@ export component NavButton inherits Action {
     Tooltip { TipBox{text:root.label;} }
     width: show-label?116px:Measure.control;
     height:Measure.control;
-    background:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:root.selected?Colors.active:transparent;
-    Icon { x:root.show-label?12px:0px;y:0px;width:root.show-label?18px:parent.width;height:100%;text:root.glyph;ink:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.secondary; }
+    background:root.selected?Colors.active:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+    Icon { x:root.show-label?12px:0px;y:0px;width:root.show-label?18px:parent.width;height:100%;text:root.glyph;ink:!root.enabled?Colors.disabled:root.selected||root.hover?Colors.blue:Colors.secondary; }
     if root.show-label: Text {
         x:38px;y:0px;height:100%;width:parent.width - 42px;
         text:root.label;vertical-alignment:center;overflow:elide;
         font-size:13px;font-weight:root.selected?700:400;color:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.text;
     }
-    if root.selected: Rectangle { x:4px;y:parent.height - 2px;width:parent.width - 8px;height:2px;background:Colors.blue; }
+}
+
+export component IconButton inherits Action {
+    in property <string> glyph;
+    in property <bool> danger;
+    in property <string> tip;
+    Tooltip { TipBox{text:root.tip==""?root.label:root.tip;} }
+    width:Measure.control;height:Measure.control;
+    background:transparent;
+    Icon {
+        width:100%;height:100%;
+        text:root.glyph;
+        ink:!root.enabled?Colors.disabled:root.danger?Colors.warning:root.hover||root.down||root.keyboard-focused?Colors.blue:Colors.secondary;
+    }
 }
 
 export component Panel inherits Rectangle {
@@ -224,10 +238,10 @@ export component Item inherits Action {
     in property <bool> selected;
     label:title+" "+value;
     height:Measure.row;
-    background:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:root.selected?Colors.active:transparent;
+    background:root.selected?Colors.active:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
     Rectangle { x:0px;y:parent.height - 1px;width:100%;height:1px;background:Colors.line; }
     HorizontalLayout {
-        padding-left:12px;padding-right:12px;spacing:10px;
+        padding-left:Measure.field-padding;padding-right:Measure.field-padding;spacing:Measure.gap;
         Icon { text:root.glyph;width:20px;ink:root.enabled?Colors.blue:Colors.disabled; }
         Text {
             text:root.title;color:!root.enabled?Colors.disabled:root.choice?Colors.text:Colors.secondary;
@@ -278,32 +292,44 @@ export component Segmented inherits Rectangle {
     }
     height:compact?32px:Measure.control;
     border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
-    property <length> pitch:root.width/max(1,root.choices.length);
-    property <length> inset:Measure.inset;
-    property <length> thumb-w:max(0px,root.pitch - 2*root.inset);
-    out property <bool> geometry-valid: root.inset >= Measure.focus-width && root.thumb-w + 2*root.inset == root.pitch && root.height > 2*root.inset;
-    if root.choice>=0&&root.choice<root.choices.length: Rectangle {
-        x:root.choice*root.pitch+root.inset;y:root.inset;
-        width:root.thumb-w;height:root.height - 2*root.inset;
-        background:root.enabled||root.read-only-highlight?Colors.active:Colors.subtle;
-        animate x{duration:200ms;easing:cubic-bezier(0.20,0.75,0.30,1.0);}
+    private property <length> gap:Measure.inset;
+    private property <int> count:max(1,root.choices.length);
+    // Padding and every gap are equal, including the two edges. Shared
+    // rounded boundaries avoid cumulative drift on indivisible widths.
+    private property <length> step:max(0px,(root.width - root.gap)/root.count);
+    public pure function cell-left(i:int)->length {
+        return root.gap+round(i*root.step/1px)*1px;
     }
+    public pure function cell-right(i:int)->length {
+        return round((i+1)*root.step/1px)*1px;
+    }
+    public pure function cell-width(i:int)->length {
+        return max(0px,root.cell-right(i) - root.cell-left(i));
+    }
+    out property <bool> geometry-valid:root.choices.length>0&&root.height>2*root.gap
+        && abs(root.cell-left(0) - root.gap)<0.01px
+        && abs(root.width - root.cell-right(root.count - 1) - root.gap)<1px
+        && (root.count<2||abs(root.cell-left(1) - root.cell-right(0) - root.gap)<0.01px)
+        && root.cell-width(0)>0px;
+    // Each segment paints its own selected fill in a single place. An
+    // unselected hover changes only its ink, never imitates a selection.
     for option[i] in root.choices: choice-hit:=Action {
-        x:i*root.pitch;y:0px;width:root.pitch;height:100%;label:option;enabled:root.enabled;keyboard-enabled:false;
+        x:root.cell-left(i);y:root.gap;
+        width:root.cell-width(i);height:max(0px,root.height - 2*root.gap);
+        label:option;enabled:root.enabled;keyboard-enabled:false;
         accessible-role:radio-button;accessible-checked:root.choice==i;
-        Rectangle {
-            x:root.inset;y:root.inset;width:parent.width - 2*root.inset;height:parent.height - 2*root.inset;
-            background:!root.enabled?transparent:choice-hit.down?Colors.subtle:(root.choice!=i&&choice-hit.hover)?Colors.hover:transparent;
-        }
+        background:root.choice==i?(root.enabled||root.read-only-highlight?Colors.active:Colors.subtle):transparent;
         Text {
-            x:root.inset;y:0px;width:parent.width - 2*root.inset;height:parent.height;text:option;
-            color:root.choice==i&&(root.enabled||root.read-only-highlight)?Colors.blue:!root.enabled?Colors.disabled:Colors.text;horizontal-alignment:center;vertical-alignment:center;
+            x:0px;y:0px;width:100%;height:100%;text:option;
+            color:root.choice==i&&(root.enabled||root.read-only-highlight)?Colors.blue:!root.enabled?Colors.disabled:choice-hit.hover||choice-hit.down?Colors.blue:Colors.text;
+            horizontal-alignment:center;vertical-alignment:center;
             font-size:root.compact?12px:13px;font-weight:root.choice==i?700:400;overflow:elide;
         }
         clicked=>{root.pointer-focus=true;root.focus-visible=false;nav-focus.focus();root.pointer-focus=false;root.select-choice(i);}
     }
     if nav-focus.has-focus&&root.focus-visible&&root.enabled&&root.choice>=0: Rectangle {
-        x:root.choice*root.pitch+root.inset;y:root.inset;width:max(0px,root.thumb-w);height:parent.height - 2*root.inset;
+        x:root.cell-left(root.choice);y:root.gap;
+        width:root.cell-width(root.choice);height:parent.height - 2*root.gap;
         border-width:Measure.focus-width;border-color:Colors.blue;
     }
 }
@@ -321,11 +347,11 @@ export component Toggle inherits Action {
     private property <length> control-padding:Measure.field-padding;
     private property <length> track-x:max(control-padding,root.width - control-padding - Measure.toggle-w);
     // Вся строка кликабельна, фокус клавиатуры принадлежит самому контролу.
-    background:root.enabled&&root.hover?Colors.hover:transparent;
+    background:root.title!=""&&root.enabled&&root.hover?Colors.hover:transparent;
     if root.title!="": VerticalLayout {
         x:root.control-padding;y:0px;height:100%;width:max(0px,root.track-x - root.control-padding - Measure.field-padding);
-        alignment:center;spacing:2px;
-        Text {text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:16px;}
+        alignment:center;spacing:Measure.micro;
+        Text {text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:14px;}
         if root.description!="": Text {text:root.description;color:root.enabled?Colors.secondary:Colors.disabled;wrap:word-wrap;font-size:12px;overflow:elide;}
     }
     if root.keyboard-focused: Rectangle {
@@ -333,11 +359,12 @@ export component Toggle inherits Action {
         width:Measure.toggle-w + 8px;height:Measure.toggle-h + 8px;
         border-width:Measure.focus-width;border-color:Colors.blue;
     }
-    Rectangle {
+    out property <length> track-center-y:track.y+track.height/2;
+    track:=Rectangle {
         x:root.track-x;y:(parent.height - Measure.toggle-h)/2;
         width:Measure.toggle-w;height:Measure.toggle-h;border-width:1px;
         border-color:!root.enabled?Colors.line:root.checked?Colors.blue:Colors.outline;
-        background:!root.enabled?Colors.subtle:root.down?Colors.subtle:root.checked?Colors.active:Colors.surface;
+        background:!root.enabled?Colors.subtle:root.checked?Colors.active:root.down?Colors.subtle:Colors.surface;
         Rectangle {
             x:root.checked?parent.width - self.width - Measure.inset:Measure.inset;y:(parent.height - self.height)/2;
             width:Measure.toggle-thumb;height:Measure.toggle-thumb;background:!root.enabled?Colors.disabled:root.checked?Colors.blue:Colors.secondary;
@@ -414,7 +441,7 @@ export component Pill inherits Action {
     border-color:!root.enabled?Colors.line:root.prominent?Colors.blue:root.primary?Colors.blue:Colors.outline;
     background:!root.enabled?Colors.surface:root.prominent?(root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue):root.down?Colors.subtle:root.hover?Colors.hover:root.primary?Colors.active:Colors.canvas;
     Text {
-        x:6px;y:0px;width:max(0px,parent.width - 12px);height:100%;
+        x:Measure.inset;y:0px;width:max(0px,parent.width - 2*Measure.inset);height:100%;
         text:root.text;color:!root.enabled?Colors.disabled:root.danger?Colors.warning:root.prominent?Colors.on-accent:root.primary||root.prominent?Colors.blue:Colors.text;
         font-size:13px;font-weight:root.primary||root.prominent?700:400;
         vertical-alignment:center;horizontal-alignment:center;overflow:elide;
@@ -461,7 +488,7 @@ export component FormField inherits VerticalLayout {
             label:"Вставить из буфера";enabled:root.enabled;
             background:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
             HorizontalLayout {
-                padding-left:4px;padding-right:4px;spacing:Measure.inset;
+                padding-left:Measure.inset;padding-right:Measure.inset;spacing:Measure.inset;
                 Icon { text:"clipboard";width:16px;font-size:16px;ink:Colors.blue; }
                 Text { text:"Вставить";color:Colors.blue;font-size:13px;vertical-alignment:center; }
             }
@@ -483,7 +510,7 @@ export component FormField inherits VerticalLayout {
             input-type: root.secret && !root.show ? password : text;
             enabled: root.enabled;
         }
-        if root.secret: NavButton {
+        if root.secret: IconButton {
             x: parent.width - 80px; y: (parent.height - self.height) / 2;
             width:36px;height:32px;
             glyph: root.show ? "eye-off" : "eye";
@@ -491,7 +518,7 @@ export component FormField inherits VerticalLayout {
             enabled: root.enabled;
             clicked => { root.show = !root.show; }
         }
-        if root.secret: NavButton {
+        if root.secret: IconButton {
             x: parent.width - 40px; y: (parent.height - self.height) / 2;
             width:36px;height:32px;
             label: "Копировать ссылку"; glyph: "copy";
@@ -638,13 +665,14 @@ export component Select inherits Action {
             Rectangle {
                 background:Colors.canvas;border-width:1px;border-color:Colors.outline;
                 VerticalLayout {
-                    padding:4px;spacing:0px;
+                    padding:Measure.inset;spacing:0px;
                     for name[i] in root.model:Action {
                         label:name;height:36px;keyboard-enabled:false;
                         accessible-role:radio-button;accessible-checked:i==root.current-index;
-                        background:self.down?Colors.subtle:self.hover||i==root.pending?Colors.active:Colors.canvas;
+                        background:i==root.pending?Colors.active:Colors.canvas;
+                        changed hover=>{if(self.hover){root.pending=i;}}
                         HorizontalLayout {
-                            padding-left:8px;padding-right:8px;spacing:8px;
+                            padding-left:Measure.gap;padding-right:Measure.gap;spacing:Measure.gap;
                             Text {text:name;vertical-alignment:center;color:i==root.current-index?Colors.blue:Colors.text;font-weight:i==root.current-index?700:400;overflow:elide;horizontal-stretch:1;}
                             Icon {width:16px;text:i==root.current-index?"check":"";ink:Colors.blue;font-size:16px;}
                         }

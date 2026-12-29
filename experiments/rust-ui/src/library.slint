@@ -1,6 +1,6 @@
-import { Action, Colors, Measure, Caption, Code, Panel, NavButton, Icon, ClippedEditor, Segmented, Toggle, Divider, SectionTitle, FormField, Pill, ScrollView, ListView, ListFrame, TipBox, FormFooter } from "controls.slint";
+import { Action, Colors, Measure, Caption, Code, Panel, IconButton, Icon, ClippedEditor, Segmented, Toggle, Divider, SectionTitle, FormField, Pill, ScrollView, ListView, ListFrame, TipBox, FormFooter } from "controls.slint";
 
-export struct Entry { title: string, detail: string }
+export struct Entry { id:string, title:string, detail:string, probe-state:int, probe-text:string }
 export struct Quota { title:string, spent:string, limit:string, detail:string, expiry:string, fraction:float, bounded:bool, warning:bool }
 
 export global Library {
@@ -20,6 +20,10 @@ export global Library {
     in-out property <bool> enabled;
     in-out property <bool> proxy;
     in-out property <bool> confirm;
+    in-out property <bool> probing;
+    callback probe(string);
+    callback probe-all();
+    callback stop-probes();
     callback dispatch(string,int);
 
     public function clear-fields() {
@@ -42,53 +46,89 @@ export component Field inherits FormField {
     copy=>{Library.dispatch("copy",-1);}
 }
 
-component Row inherits Rectangle {
+// The displayed value is never a placeholder measurement. A click explicitly
+// starts an endpoint test; the result remains associated with the row ID.
+export component LatencyButton inherits Action {
+    in property <Entry> entry;
+    in property <bool> available:true;
+    width:92px;height:Measure.control;
+    enabled:root.available&&root.entry.id!=""&&!Library.probing;
+    label:"Проверить TCP-пинг "+root.entry.title;
+    Tooltip { TipBox{text:root.entry.probe-state==1?"Измеряем TCP-соединение с адресом сервера.":root.entry.probe-text==""?"Время установки TCP-соединения с адресом и портом сервера. Не проверяет работу VLESS-туннеля.":root.entry.probe-text+" · TCP до адреса сервера. Нажмите для повторной проверки.";} }
+    background:transparent;
+    HorizontalLayout {
+        padding-left:Measure.inset;padding-right:Measure.inset;spacing:Measure.inset;
+        Icon{text:"activity";width:16px;font-size:16px;ink:root.entry.probe-state==3?Colors.warning:root.enabled&&(root.hover||root.down)?Colors.blue:Colors.secondary;}
+        Text {
+            text:root.entry.probe-state==1?"…":root.entry.probe-text==""?"TCP-пинг":root.entry.probe-text;
+            color:root.entry.probe-state==3?Colors.warning:root.enabled&&(root.entry.probe-state==0||root.hover||root.down)?Colors.blue:root.entry.probe-state==2?Colors.text:Colors.secondary;
+            font-size:12px;horizontal-stretch:1;min-width:0px;horizontal-alignment:left;vertical-alignment:center;overflow:elide;
+        }
+    }
+    clicked=>{Library.probe(root.entry.id);}
+}
+
+// Единственный визуальный ряд профиля для главной и библиотеки. Hover
+// применяется ко всей подложке только у невыбранного ряда; вторичные
+// действия меняют цвет символа, не перекрашивая часть выбранной строки.
+export component ProfileRow inherits Rectangle {
     in property <Entry> entry;
     in property <bool> selected;
     in property <bool> subscription;
-    in property <int> index;
-    height:56px;
-    background:root.selected?Colors.active:transparent;
-    Rectangle {x:0px;y:parent.height - 1px;width:100%;height:1px;background:Colors.line;}
+    in property <bool> editable:true;
+    in property <bool> select-enabled:true;
+    in property <bool> probe-enabled:true;
+    callback activate();
+    callback edit();
+    height:56px;clip:true;
+    background:root.selected?Colors.active:primary.down?Colors.subtle:primary.hover?Colors.hover:transparent;
+    out property <length> primary-center:primary.y+primary.height/2;
     HorizontalLayout {
-        padding-left:8px;padding-right:4px;
-        Action {
-            horizontal-stretch:1;
-            label: root.subscription ? "Открыть " + root.entry.title : "Выбрать " + root.entry.title;
-            enabled: !Library.busy;
-            background: self.hover ? Colors.hover : transparent;
+        padding-left:Measure.gap;padding-right:Measure.gap;spacing:Measure.inset;
+        primary:=Action {
+            horizontal-stretch:1;min-width:0px;
+            label:root.subscription?"Открыть "+root.entry.title:root.selected?"Выбран "+root.entry.title:"Выбрать "+root.entry.title;
+            enabled:root.select-enabled;own-focus-indicator:true;
+            accessible-role:button;
+            background:transparent;
+            Tooltip{TipBox{text:root.entry.title+" · "+root.entry.detail;}}
             HorizontalLayout {
-                padding-left:4px;spacing:10px;
+                padding-left:Measure.inset;padding-right:Measure.inset;spacing:Measure.gap;
                 Icon {
-                    width:20px;ink:root.selected?Colors.green:Colors.blue;
-                    text: root.subscription ? "file-text" : root.selected ? "check" : "server";
+                    width:20px;ink:root.selected?Colors.blue:Colors.secondary;
+                    text:root.subscription?"file-text":root.selected?"check":"server";
                 }
                 VerticalLayout {
-                    padding-top:4px;padding-bottom:4px;
-                    Text { text:root.entry.title;color:Colors.text;font-weight:700; vertical-alignment: center; overflow: elide; }
-                    Text { text: root.entry.detail; color: Colors.secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                    padding-top:Measure.inset;padding-bottom:Measure.inset;spacing:0px;
+                    min-width:0px;
+                    Text {
+                        text:root.entry.title;color:Colors.text;font-weight:700;font-size:14px;vertical-alignment:center;overflow:elide;
+                    }
+                    Text{text:root.entry.detail;color:Colors.secondary;font-size:12px;vertical-alignment:center;overflow:elide;}
                 }
             }
-            clicked => { Library.dispatch(root.subscription ? "subscription" : "select", root.index); }
+            clicked=>{root.activate();}
         }
-        VerticalLayout {
-            alignment: center;
-            NavButton {
-                label: root.subscription ? "Обновить подписку" : "Изменить профиль";
-                glyph: root.subscription ? "refresh-cw" : "pencil";
-                enabled: !Library.busy;
-                clicked => { Library.dispatch(root.subscription ? "refresh" : "profile",root.index); }
-            }
+        if !root.subscription&&root.entry.id!="":LatencyButton {entry:root.entry;available:root.probe-enabled;cross-axis-self-alignment:center;}
+        if root.editable:IconButton {
+            label:root.subscription?"Обновить подписку":"Изменить профиль";
+            glyph:root.subscription?"refresh-cw":"pencil";
+            enabled:!Library.busy;cross-axis-self-alignment:center;
+            clicked=>{root.edit();}
         }
     }
+    if primary.keyboard-focused:Rectangle {
+        x:Measure.focus-inset;y:Measure.focus-inset;width:max(0px,parent.width - 2*Measure.focus-inset);height:parent.height - 2*Measure.focus-inset;
+        border-width:Measure.focus-width;border-color:Colors.blue;
+    }
+    Rectangle{x:0px;y:parent.height - 1px;width:100%;height:1px;background:Colors.line;}
 }
-
 export component QuotaMeter inherits VerticalLayout {
     in property <Quota> data;
     in property <bool> show-title:true;
-    spacing:4px;
+    spacing:Measure.inset;
     HorizontalLayout {
-        height:24px;spacing:8px;
+        height:24px;spacing:Measure.gap;
         if root.show-title:Text{text:root.data.title;font-size:15px;font-weight:700;color:Colors.text;vertical-alignment:center;overflow:elide;horizontal-stretch:1;}
         Text{text:root.data.spent;color:Colors.text;font-size:14px;vertical-alignment:center;overflow:elide;horizontal-stretch:root.show-title?0:1;}
     }
@@ -114,7 +154,7 @@ component EditorFields inherits VerticalLayout {
         hint:root.sub?"https://…":"vless://…";secret:true;value<=>Library.link;
     }
     if !root.sub: VerticalLayout {
-        spacing:4px;
+        spacing:Measure.inset;
         Caption { text:"Ядро профиля";height:20px; }
         Segmented { choices:root.engines;choice<=>Library.engine;enabled:!Library.busy; }
     }
@@ -131,7 +171,7 @@ component EditorFields inherits VerticalLayout {
 component EditorContext inherits VerticalLayout {
     in property <bool> sub;
     in property <bool> existing;
-    spacing:8px;
+    spacing:Measure.gap;
     SectionTitle {title:root.sub?"СОСТОЯНИЕ ПОДПИСКИ":"СВЕДЕНИЯ О ПРОФИЛЕ"; }
     if root.sub&&Library.index>=0&&Library.index<Library.quotas.length:QuotaMeter{data:Library.quotas[Library.index];show-title:false;}
     if (!root.sub||Library.index<0||Library.index>=Library.quotas.length)&&Library.detail!="":Text{text:Library.detail;color:Colors.text;font-size:13px;wrap:word-wrap;}
@@ -144,8 +184,15 @@ component EditorContext inherits VerticalLayout {
 component LibraryListActions inherits HorizontalLayout {
     in property <bool> sub;
     in property <bool> has-rows;
+    in property <bool> can-probe:true;
     in property <bool> wide;
     spacing:Measure.gap;
+    if !root.sub:Pill {
+        preferred-width:root.wide?128px:0px;horizontal-stretch:root.wide?0:1;
+        text:Library.probing?"Остановить":"Пинг всех";enabled:Library.probing||(root.can-probe&&root.has-rows&&!Library.busy);
+        tip:Library.probing?"Остановить проверку":"Проверить TCP-задержку серверов из списка";
+        clicked=>{if(Library.probing){Library.stop-probes();}else{Library.probe-all();}}
+    }
     if root.sub:Pill {
         preferred-width:root.wide?128px:0px;horizontal-stretch:root.wide?0:1;
         text:"Обновить все";enabled:!Library.busy&&root.has-rows;
@@ -162,19 +209,21 @@ component LibraryListActions inherits HorizontalLayout {
 export component LibraryPanel inherits VerticalLayout {
     in-out property <int> page;
     in property <int> selected;
+    in property <bool> can-select:true;
+    in property <bool> can-probe:true;
     private property <bool> sub: page == 6 || page == 8;
     private property <bool> editor: page == 7 || page == 8;
     private property <bool> existing: Library.index >= 0;
     private property <[Entry]> rows: sub ? Library.subscriptions : Library.profiles;
     private property <[string]> engines: ["Авто", "sing-box", "Xray"];
-    spacing:12px;
-    padding-top:4px;
+    spacing:Measure.field-padding;
+    padding-top:Measure.inset;
     if root.page == 5: VerticalLayout {
-        spacing: 14px;
+        spacing: Measure.section-gap;
         Text { text: "Connecting Bridge"; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
         Panel {
             VerticalLayout {
-                padding: 18px; spacing: 12px;
+                padding: Measure.section-gap; spacing: Measure.field-padding;
                 Text {
                     text: "Профили и подписки общие с основным клиентом. Закройте его, включая значок в трее.";
                     color: Colors.text; wrap: word-wrap;
@@ -193,23 +242,25 @@ export component LibraryPanel inherits VerticalLayout {
         Rectangle { vertical-stretch: 1; }
     }
     if root.page == 1 || root.page == 6: VerticalLayout {
-        spacing: 9px;
+        spacing: Measure.gap;
         HorizontalLayout {
-            height:40px;spacing:12px;
+            height:40px;spacing:Measure.field-padding;
             Segmented { preferred-width:root.width>=720px?240px:0px;horizontal-stretch:root.width>=720px?0:1;choices:["Профили","Подписки"];choice:root.sub?1:0;enabled:!Library.busy;commit-on-click:false;
                 selected(i)=>{root.page=i==0?1:6;Library.notice="";}
             }
             if root.width>=720px:Rectangle{horizontal-stretch:1;}
-            if root.width>=720px:LibraryListActions{sub:root.sub;has-rows:root.rows.length>0;wide:true;}
+            if root.width>=720px:LibraryListActions{sub:root.sub;has-rows:root.rows.length>0;can-probe:root.can-probe;wide:true;}
         }
         Panel {
             vertical-stretch: 1;background:Colors.canvas;
-            if root.rows.length != 0: ListFrame { x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+            if root.rows.length != 0: ListFrame { x:Measure.inset;y:Measure.inset;width:parent.width - 2*Measure.inset;height:parent.height - 2*Measure.inset;
                 content-y<=>rows.content-y;content-height:rows.content-height;visible-height:rows.visible-height;
                 rows:=ListView {width:max(0px,parent.width - Measure.scrollbar-gutter);height:parent.height;
-                for data[i] in root.rows: Row {
-                    entry: data; index: i;
-                    subscription: root.sub; selected: !root.sub && i == root.selected;
+                for data[i] in root.rows: ProfileRow {
+                    entry:data;subscription:root.sub;selected:!root.sub&&i==root.selected;
+                    select-enabled:!Library.busy&&(root.sub||root.can-select);probe-enabled:root.can-probe&&!Library.busy;
+                    activate=>{Library.dispatch(root.sub?"subscription":"select",i);}
+                    edit=>{Library.dispatch(root.sub?"refresh":"profile",i);}
                 }
             }
             }
@@ -218,12 +269,12 @@ export component LibraryPanel inherits VerticalLayout {
                 text: root.sub ? "Нет подписок" : "Добавьте первую ссылку VLESS";
             }
         }
-        if root.width<720px:LibraryListActions{sub:root.sub;has-rows:root.rows.length>0;}
+        if root.width<720px:LibraryListActions{sub:root.sub;has-rows:root.rows.length>0;can-probe:root.can-probe;}
     }
     if root.editor && !Library.confirm: VerticalLayout {
-        spacing: 8px;
+        spacing: Measure.gap;
         HorizontalLayout {
-            height:40px;spacing:8px;
+            height:40px;spacing:Measure.gap;
             Text {
                 text: root.sub ? (root.existing ? "Подписка" : "Новая подписка") :
                     root.existing ? "Профиль" : "Импорт VLESS";
@@ -240,7 +291,7 @@ export component LibraryPanel inherits VerticalLayout {
             VerticalLayout {
                 spacing:Measure.gap;
                 HorizontalLayout {
-                    spacing:24px;
+                    spacing:Measure.gutter;
                     EditorFields { sub:root.sub;existing:root.existing;engines:root.engines;wide:root.width>=720px;horizontal-stretch:1; }
                     if root.width>=720px: Rectangle { width:1px;background:Colors.line; }
                     if root.width>=720px: EditorContext { sub:root.sub;existing:root.existing;width:280px; }
@@ -269,7 +320,7 @@ export component LibraryPanel inherits VerticalLayout {
         }
     }
     if root.editor && Library.confirm: VerticalLayout {
-        spacing: 16px;
+        spacing: Measure.section-gap;
         Text { text: "Подтвердите удаление"; font-size:24px;font-weight:700; color: Colors.text; }
         Text { text: Library.name; wrap: word-wrap; max-height: 64px; overflow: elide; color: Colors.text; }
         Text { text: root.sub ? "Удалятся подписка и её версии профилей. Профили из других источников сохранятся." :
@@ -286,7 +337,7 @@ export component LibraryPanel inherits VerticalLayout {
         }
     }
     if Library.notice != "" && (!root.editor || Library.confirm || Library.network): HorizontalLayout {
-        height: 42px; spacing: 4px;
+        height: 42px; spacing: Measure.inset;
         Text { text: Library.notice; color: Colors.secondary; wrap: word-wrap; overflow: elide; font-size: 13px; vertical-alignment: center; }
         if Library.network: Pill { text: "Стоп"; width: 62px; clicked => { Library.dispatch("stop",-1); } }
     }

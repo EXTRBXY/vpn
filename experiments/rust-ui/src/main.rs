@@ -31,7 +31,7 @@ slint::slint! {
     export { Preview } from "preview.slint";
     export { Library, Entry, Quota } from "library.slint";
     export { Telemetry, TrafficBar } from "telemetry.slint";
-    export { FieldCheck, ToggleCheck, StandardCheck } from "ui-checks.slint";
+    export { FieldCheck, ToggleCheck, StandardCheck, SelectionAudit, AlignmentAudit } from "ui-checks.slint";
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -101,6 +101,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_page(page);
     }
     if let Some(i) = args.iter().position(|arg| arg == "--snapshot") {
+        if args
+            .iter()
+            .any(|arg| arg == "--sample-segment-hover" || arg == "--sample-profile-hover")
+        {
+            let audit = SelectionAudit::new()?;
+            audit.set_dark(args.iter().any(|arg| arg == "--dark"));
+            let width = if args.iter().any(|arg| arg == "--small") {
+                360.
+            } else if args.iter().any(|arg| arg == "--medium") {
+                393.
+            } else {
+                960.
+            };
+            audit
+                .window()
+                .set_size(slint::LogicalSize::new(width, 220.));
+            audit.window().take_snapshot()?;
+            let (x, y) = if args.iter().any(|arg| arg == "--sample-profile-hover") {
+                (
+                    audit.get_row_x() + audit.get_row_w() * 0.22,
+                    audit.get_row_y() + audit.get_row_h() / 2.,
+                )
+            } else {
+                (
+                    audit.get_segment_x() + audit.get_segment_w() / 2.,
+                    audit.get_segment_y() + audit.get_segment_h() / 2.,
+                )
+            };
+            audit
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                    position: slint::LogicalPosition::new(x, y),
+                });
+            let frame = audit.window().take_snapshot()?;
+            let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
+            let mut encoder = png::Encoder::new(
+                std::fs::File::create_new(path)?,
+                frame.width(),
+                frame.height(),
+            );
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.write_header()?.write_image_data(frame.as_bytes())?;
+            return Ok(());
+        }
         if args.iter().any(|arg| arg == "--sample-storage") {
             storage::sample(&ui);
         }
@@ -165,6 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         verify_field_layout()?;
         verify_toggle_layout()?;
         verify_ui_standard()?;
+        verify_interactive_geometry()?;
         ui.show()?;
         ui.window().take_snapshot()?;
         ui.set_connected(false);
@@ -436,6 +481,15 @@ fn verify_ui_standard() -> Result<(), Box<dyn std::error::Error>> {
         1,
         "Reselecting same item is a no-op"
     );
+    // Pointer movement within the popup is preview only; a click commits.
+    click(ui.get_select_x(), ui.get_select_y());
+    ui.window().dispatch_event(WindowEvent::PointerMoved {
+        position: slint::LogicalPosition::new(ui.get_select_x(), ui.get_select_first_y()),
+    });
+    assert_eq!(ui.get_select_choice(), 2);
+    click(ui.get_select_x(), ui.get_select_first_y());
+    assert_eq!(ui.get_select_choice(), 0);
+    assert_eq!(ui.get_select_commits(), 2);
     let scroll = |x, y| {
         ui.window().dispatch_event(WindowEvent::PointerScrolled {
             position: slint::LogicalPosition::new(x, y),
@@ -457,6 +511,141 @@ fn verify_ui_standard() -> Result<(), Box<dyn std::error::Error>> {
         "Scrollbar track click should move content"
     );
     ui.window().take_snapshot()?;
+    Ok(())
+}
+
+// Compare actual RGBA pixels at multiple scales, including widths not divisible by three.
+fn verify_interactive_geometry() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::WindowEvent;
+    let ui = SelectionAudit::new()?;
+    let alignment = AlignmentAudit::new()?;
+    let move_to = |x, y| {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(x, y),
+        })
+    };
+    for scale_factor in [1., 1.25, 1.5, 2.] {
+        ui.window()
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        alignment
+            .window()
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        for width in [360., 393., 410., 960.] {
+            ui.window().set_size(slint::LogicalSize::new(width, 220.));
+            for dark in [false, true] {
+                ui.set_dark(dark);
+                let active = if dark {
+                    [0x20, 0x3c, 0x3a]
+                } else {
+                    [0xdb, 0xe4, 0xff]
+                };
+                let mut bands = Vec::new();
+                for choice in 0..3 {
+                    ui.set_choice(choice);
+                    // Hover a different segment: it must not paint a second fill.
+                    let other = (choice + 1) % 3;
+                    move_to(
+                        ui.get_segment_x() + ui.get_segment_w() * (other as f32 + 0.5) / 3.,
+                        ui.get_segment_y() + ui.get_segment_h() / 2.,
+                    );
+                    let frame = ui.window().take_snapshot()?;
+                    let sx = frame.width() as f32 / ui.get_logical_width();
+                    let sy = frame.height() as f32 / ui.get_logical_height();
+                    let y = ((ui.get_segment_y() + 8.) * sy).round() as usize;
+                    let first = (ui.get_segment_x() * sx).round() as usize;
+                    let last = ((ui.get_segment_x() + ui.get_segment_w()) * sx).round() as usize;
+                    let pixels = frame.as_bytes();
+                    let at = |x: usize, y: usize| {
+                        let i = (y * frame.width() as usize + x) * 4;
+                        pixels[i..i + 3] == active
+                    };
+                    let colored: Vec<_> = (first..last).filter(|x| at(*x, y)).collect();
+                    assert!(
+                        !colored.is_empty(),
+                        "Selected segment has no active fill; width={width}, scale={scale_factor}"
+                    );
+                    let left = colored[0];
+                    let right = *colored.last().unwrap() + 1;
+                    assert_eq!(
+                        colored.len(),
+                        right - left,
+                        "Hover paints a second segment or breaks a fill"
+                    );
+                    bands.push((left, right));
+                    if choice == 2 {
+                        let gaps = [
+                            bands[0].0 - first,
+                            bands[1].0 - bands[0].1,
+                            bands[2].0 - bands[1].1,
+                            last - bands[2].1,
+                        ];
+                        let min = *gaps.iter().min().unwrap();
+                        let max = *gaps.iter().max().unwrap();
+                        // Fractional DPI rasterizes the logical grid to the nearest pixel.
+                        assert!(
+                            max - min <= 2 && min > 0,
+                            "Unequal visible segment gaps: {gaps:?}, width={width}, scale={scale_factor}"
+                        );
+                        let widths: Vec<_> = bands.iter().map(|(a, b)| b - a).collect();
+                        assert!(
+                            widths.iter().max().unwrap() - widths.iter().min().unwrap() <= 3,
+                            "Unequal segment widths: {widths:?}"
+                        );
+                    }
+                }
+                // A selected row must remain uniformly selected when hovering its
+                // title, latency action or pencil. There is only one background.
+                for fraction in [0.2, 0.72, 0.94] {
+                    move_to(
+                        ui.get_row_x() + ui.get_row_w() * fraction,
+                        ui.get_row_y() + ui.get_row_h() / 2.,
+                    );
+                    let frame = ui.window().take_snapshot()?;
+                    let sx = frame.width() as f32 / ui.get_logical_width();
+                    let sy = frame.height() as f32 / ui.get_logical_height();
+                    let y = ((ui.get_row_y() + 4.) * sy).round() as usize;
+                    let a = ((ui.get_row_x() + 4.) * sx).round() as usize;
+                    let b = ((ui.get_row_x() + ui.get_row_w() - 4.) * sx).round() as usize;
+                    let bytes = frame.as_bytes();
+                    assert!(
+                        (a..b).all(|x| {
+                            let i = (y * frame.width() as usize + x) * 4;
+                            bytes[i..i + 3] == active
+                        }),
+                        "Selected profile background is split under hover"
+                    );
+                }
+                move_to(
+                    ui.get_nav_x() + ui.get_nav_w() / 2.,
+                    ui.get_nav_y() + ui.get_nav_h() / 2.,
+                );
+                let frame = ui.window().take_snapshot()?;
+                let x = ((ui.get_nav_x() + 4.) * frame.width() as f32 / ui.get_logical_width())
+                    .round() as usize;
+                let y = ((ui.get_nav_y() + 4.) * frame.height() as f32 / ui.get_logical_height())
+                    .round() as usize;
+                let i = (y * frame.width() as usize + x) * 4;
+                assert_eq!(
+                    &frame.as_bytes()[i..i + 3],
+                    &active,
+                    "Selected navigation loses its state on hover"
+                );
+            }
+        }
+        for width in [516., 600., 960.] {
+            alignment
+                .window()
+                .set_size(slint::LogicalSize::new(width, 180.));
+            for dark in [false, true] {
+                alignment.set_dark(dark);
+                alignment.window().take_snapshot()?;
+                assert!(
+                    alignment.get_aligned(),
+                    "Rule dropdown, toggle and delete are not on the same axis"
+                );
+            }
+        }
+    }
     Ok(())
 }
 

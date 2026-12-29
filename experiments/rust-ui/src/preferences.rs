@@ -603,7 +603,7 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
                             ui.set_saved_dns(if s.dns_mode == DnsMode::System {
                                 "Системный".into()
                             } else {
-                                s.doh_server.as_str().into()
+                                format!("DoH · {}", s.doh_server).into()
                             });
                             ui.set_saved_rules(
                                 s.user_rule_sets.iter().filter(|r| r.enabled).count() as i32,

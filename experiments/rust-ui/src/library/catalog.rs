@@ -1,13 +1,16 @@
+use super::{probe_net::Target, probes::Probe};
 use crate::{Entry, Library, Preview, Quota};
 use nothing_vpn_storage::{
     CloseBehavior, DnsMode, Mode, Profile, Result, Snapshot, Source, Store, Subscription,
 };
 use slint::ComponentHandle;
+use std::collections::{HashMap, HashSet};
 
 pub(super) struct Catalog {
     pub(super) data: Snapshot,
     pub(super) subs: Vec<Subscription>,
     pub(super) backup: bool,
+    pub(super) probes: HashMap<Target, Probe>,
 }
 impl Catalog {
     pub(super) fn load(store: &Store) -> Result<Self> {
@@ -19,6 +22,7 @@ impl Catalog {
             data,
             subs: subs.value,
             backup,
+            probes: HashMap::new(),
         })
     }
     pub(super) fn profiles(&self) -> &[Profile] {
@@ -42,19 +46,36 @@ impl Catalog {
             .collect::<Vec<_>>()
             .join(", ")
     }
+    pub(super) fn inherit_probes(&mut self, previous: &mut Self) {
+        let valid: HashSet<_> = self
+            .profiles()
+            .iter()
+            .filter_map(Target::from_profile)
+            .collect();
+        self.probes = std::mem::take(&mut previous.probes);
+        self.probes.retain(|target, _| valid.contains(target));
+    }
     pub(super) fn show(&self, ui: &Preview) {
         let lib = ui.global::<Library>();
         let entries = self
             .profiles()
             .iter()
-            .map(|p| Entry {
-                title: display(&p.name).into(),
-                detail: format!(
-                    "{}  ·  {}",
-                    p.transport.to_ascii_uppercase(),
-                    self.sources(p)
-                )
-                .into(),
+            .map(|p| {
+                let (probe_state, probe_text) = Target::from_profile(p)
+                    .and_then(|target| self.probes.get(&target).copied())
+                    .map_or((0, slint::SharedString::default()), Probe::fields);
+                Entry {
+                    id: p.id.as_str().into(),
+                    probe_state,
+                    probe_text,
+                    title: display(&p.name).into(),
+                    detail: format!(
+                        "{}  ·  {}",
+                        p.transport.to_ascii_uppercase(),
+                        self.sources(p)
+                    )
+                    .into(),
+                }
             })
             .collect::<Vec<_>>();
         let names = entries.iter().map(|v| v.title.clone()).collect::<Vec<_>>();
@@ -78,6 +99,7 @@ impl Catalog {
                     Entry {
                         title: display(&s.name).into(),
                         detail: detail.into(),
+                        ..Default::default()
                     }
                 })
                 .collect::<Vec<_>>()
@@ -102,7 +124,7 @@ impl Catalog {
         ui.set_saved_dns(if s.dns_mode == DnsMode::System {
             "Системный".into()
         } else {
-            s.doh_server.as_str().into()
+            format!("DoH · {}", s.doh_server).into()
         });
         ui.set_saved_rules(s.user_rule_sets.iter().filter(|r| r.enabled).count() as i32);
     }

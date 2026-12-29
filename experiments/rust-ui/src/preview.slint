@@ -117,10 +117,10 @@ export component Preview inherits Window {
         width: root.width; height: root.height;
         padding-left:root.wide?Measure.gutter:Measure.compact-gutter;
         padding-right:root.wide?Measure.gutter:Measure.compact-gutter;
-        padding-top:16px;padding-bottom:12px;spacing:12px;
+        padding-top:Measure.section-gap;padding-bottom:Measure.field-padding;spacing:Measure.field-padding;
         HorizontalLayout {
             height:44px;
-            spacing:4px;
+            spacing:Measure.inset;
             Brand { expanded:root.wide; }
             Rectangle { horizontal-stretch: 1; }
             for glyph[index] in root.icons: NavButton {
@@ -169,15 +169,15 @@ export component Preview inherits Window {
             open-settings(i)=>{Options.section=i;root.page=2;}
         }
 
-        if root.library-page: LibraryPanel { page <=> root.page; selected: root.selected; }
+        if root.library-page: LibraryPanel { page <=> root.page; selected: root.selected; can-select:!root.locked&&!Library.busy; can-probe:!root.working&&!root.quitting; }
         if root.page == 2 && Library.active: SettingsPanel { dark <=> root.dark; apps-mode: root.mode == 2; connected: root.connected; working: root.working; theme-changed(value)=>{root.theme-changed(value);} }
         if root.page == 3 && Library.active: JournalPanel { status: root.service-message; checking: root.checking; check => { root.check-service(); } }
         if root.page != 0 && !root.library-page && !(Library.active && (root.page == 2 || root.page == 3)): VerticalLayout {
-            padding-top: 20px; spacing: 16px;
+            padding-top: Measure.section-gap; spacing: Measure.section-gap;
             Text { text: root.pages[root.page]; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
             if root.page == 1 && !root.empty: Panel {
                 height: min(root.profiles.length, 4) * 56px + 12px;
-                ListFrame { x: 6px; y: 6px; width: parent.width - 12px; height: parent.height - 12px;
+                ListFrame { x:Measure.inset;y:Measure.inset;width:parent.width - 2*Measure.inset;height:parent.height - 2*Measure.inset;
                 content-y<=>rows.content-y;content-height:rows.content-height;visible-height:rows.visible-height;
                 rows:=ListView {width:max(0px,parent.width - Measure.scrollbar-gutter);height:parent.height;
                     for entry[i] in root.profiles: Item {
@@ -191,7 +191,7 @@ export component Preview inherits Window {
             }
             if (root.page == 1 && root.empty) || root.page == 4: Panel {
                 VerticalLayout {
-                    padding: 6px;
+                    padding: Measure.gap;
                     if root.page == 1 && root.empty: Item {
                         title: "Вернуть тестовые профили"; glyph: "plus";
                         clicked => { root.reset-demo(); }
@@ -210,7 +210,7 @@ export component Preview inherits Window {
             }
             if root.page == 2: Panel {
                 VerticalLayout {
-                    padding: 6px;
+                    padding: Measure.gap;
                     Item {
                         title: "Тёмная тема"; glyph: "moon"; choice: true; selected: root.dark;
                         clicked => { root.dark = !root.dark; }
@@ -226,7 +226,7 @@ export component Preview inherits Window {
 
             if root.page == 2 && !Library.active: Panel {
                 VerticalLayout {
-                    padding: 14px; spacing: 8px;
+                    padding: Measure.section-gap; spacing: Measure.gap;
                     Text { text: "Данные приложения"; font-weight: 600; color: Colors.text; }
                     Text {
                         text: root.storage-message != "" ? root.storage-message :
@@ -246,7 +246,7 @@ export component Preview inherits Window {
             }
             if root.page == 3: Panel {
                 VerticalLayout {
-                    padding: 18px; spacing: 14px;
+                    padding: Measure.section-gap; spacing: Measure.section-gap;
                     Text { text: "Служба на этом компьютере"; font-weight: 600; color: Colors.text; }
                     Text { text: root.service-message; color: Colors.secondary; wrap: word-wrap; }
                     Divider {}

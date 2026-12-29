@@ -1,6 +1,8 @@
 mod catalog;
 mod jobs;
 mod preview;
+mod probe_net;
+mod probes;
 
 use crate::{Library, Preview, instance, startup::Startup};
 pub use catalog::show_selection;
@@ -28,6 +30,14 @@ struct Session {
     catalog: Catalog,
     next_check: Instant,
     cancelled: Arc<AtomicBool>,
+    probe_cancel: Option<Arc<AtomicBool>>,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(ticket) = self.probe_cancel.take() {
+            ticket.store(true, Ordering::Release);
+        }
+    }
 }
 
 type Slot = Arc<Mutex<Option<Session>>>;
@@ -220,6 +230,7 @@ fn close(ui: &Preview, slot: &Slot) {
     let lib = ui.global::<Library>();
     lib.invoke_clear_fields();
     lib.set_active(false);
+    lib.set_probing(false);
     lib.set_profiles(Default::default());
     lib.set_subscriptions(Default::default());
     lib.set_quotas(Default::default());
@@ -300,6 +311,7 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32, initial: &[Stri
                         catalog,
                         next_check: Instant::now(),
                         cancelled: Arc::default(),
+                        probe_cancel: None,
                     }))
                 })();
                 let _ = weak.upgrade_in_event_loop(move |ui| {
@@ -394,7 +406,7 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32, initial: &[Stri
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 busy(&ui, false, false);
                 let lib = ui.global::<Library>();
-                let catalog = match updated {
+                let mut catalog = match updated {
                     Ok(data) => data,
                     Err(_) => {
                         ui.set_page(1);
@@ -413,6 +425,7 @@ fn dispatch(ui: &Preview, slot: &Slot, action: &str, index: i32, initial: &[Stri
                 } else {
                     None
                 };
+                catalog.inherit_probes(&mut session.catalog);
                 session.catalog = catalog;
                 session.catalog.show(&ui);
                 ui.invoke_update_tray();
@@ -471,6 +484,27 @@ fn attach(ui: &Preview, slot: Slot, initial: Vec<String>) {
             let _ = slint::quit_event_loop();
         }
         CloseRequestResponse::HideWindow
+    });
+    let weak_probe = ui.as_weak();
+    let slot_probe = slot.clone();
+    ui.global::<Library>().on_probe(move |id| {
+        if let Some(ui) = weak_probe.upgrade() {
+            probes::start(&ui, &slot_probe, Some(id.as_str()));
+        }
+    });
+    let weak_all = ui.as_weak();
+    let slot_all = slot.clone();
+    ui.global::<Library>().on_probe_all(move || {
+        if let Some(ui) = weak_all.upgrade() {
+            probes::start(&ui, &slot_all, None);
+        }
+    });
+    let weak_stop = ui.as_weak();
+    let slot_stop = slot.clone();
+    ui.global::<Library>().on_stop_probes(move || {
+        if let Some(ui) = weak_stop.upgrade() {
+            probes::stop(&ui, &slot_stop);
+        }
     });
     ui.global::<Library>()
         .on_dispatch(move |action: SharedString, index| {

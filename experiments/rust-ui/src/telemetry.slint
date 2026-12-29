@@ -1,4 +1,4 @@
-import { Colors, Action, Caption, Code, SectionTitle } from "controls.slint";
+import { Colors, Action, Caption, Code, SectionTitle, TipBox, Measure } from "controls.slint";
 
 export struct TrafficBar {
     id: string,
@@ -22,24 +22,24 @@ export component TrafficPanel inherits VerticalLayout {
     private property <int> shown: root.expanded && Telemetry.selected >= 0 && Telemetry.selected < root.count ? Telemetry.selected : root.count - 1;
     private property <color> received-color: Colors.blue;
     private property <color> sent-color: Colors.sent;
-    spacing: 6px;
+    spacing: Measure.gap;
     if !root.compact || root.expanded: SectionTitle { title:"ТРАФИК ЯДРА"; }
-    Caption { text: root.compact ? "Трафик ядра · все потоки" : "Прямые и проксированные потоки"; height:18px; }
+    Caption { text:root.compact&&!root.expanded?"Трафик ядра · все потоки":"Прямые и проксированные потоки"; height:18px; }
     if !root.online || root.count==0: Caption {
         text:root.online?"Измерения пока недоступны":"Измерения начнутся после подключения";
         height:20px;
     }
     if root.online && root.count>0: VerticalLayout {
-        spacing: 4px;
+        spacing: Measure.inset;
         HorizontalLayout {
-            height:48px;spacing:12px;
+            height:48px;spacing:Measure.field-padding;
             VerticalLayout {
-                horizontal-stretch:1;spacing:2px;
+                horizontal-stretch:1;spacing:Measure.micro;
                 Caption { text:"↓  Приём"; color:root.received-color;height:16px; }
                 Text { text:Telemetry.samples[root.shown].received; color:Colors.text;font-size:root.compact ? 19px : 23px;font-weight:700;vertical-alignment:center;overflow:elide; }
             }
             VerticalLayout {
-                horizontal-stretch:1;spacing:2px;
+                horizontal-stretch:1;spacing:Measure.micro;
                 Caption { text:"↑  Отправка";color:root.sent-color;height:16px; }
                 Text { text:Telemetry.samples[root.shown].sent; color:Colors.text;font-size:root.compact ? 19px : 23px;font-weight:700;vertical-alignment:center;overflow:elide; }
             }
@@ -57,13 +57,14 @@ export component TrafficPanel inherits VerticalLayout {
         if root.expanded && Telemetry.scale!="":Rectangle {
             height: root.compact ? 60px : 92px;
             HorizontalLayout {
-                spacing:2px;
+                spacing:Measure.micro;
                 // Пустые интервалы остаются пустыми, не рисуем искусственные нули.
                 if root.count<20:Rectangle { horizontal-stretch:20-root.count; }
                 for sample[i] in Telemetry.samples: Action {
                     horizontal-stretch:1;
                     label:sample.time + ", приём "+sample.received+", отправка "+sample.sent;
-                    background:Telemetry.selected==i?Colors.active:self.hover?Colors.hover:transparent;
+                    background:Telemetry.selected==i?Colors.active:transparent;
+                    Tooltip {TipBox{text:sample.time+" · приём "+sample.received+" · отправка "+sample.sent;}}
                     accessible-role:button;
                     Rectangle {
                         width:(parent.width - 3px)/2; x:1px;

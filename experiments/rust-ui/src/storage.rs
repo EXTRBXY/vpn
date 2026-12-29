@@ -43,7 +43,7 @@ impl ViewData {
             },
             dns: match state.dns_mode {
                 DnsMode::System => "Системный".into(),
-                DnsMode::Doh => state.doh_server,
+                DnsMode::Doh => format!("DoH · {}", state.doh_server),
             },
             enabled_rules: state.user_rule_sets.iter().filter(|r| r.enabled).count() as i32,
             backup: data.profiles.source == Source::Backup

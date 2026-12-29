@@ -1,6 +1,7 @@
-import { Field, Library } from "library.slint";
-import { Colors, Toggle, Measure, Segmented, Select, ScrollView, ListView, ListFrame } from "controls.slint";
+import { Field, Library, ProfileRow } from "library.slint";
+import { Colors, Toggle, Measure, Segmented, Select, ScrollView, ListView, ListFrame, NavButton } from "controls.slint";
 
+import { RuleWideRow } from "panels.slint";
 // Синтетическая проверка размеров и действий через --smoke-test, без реального буфера, хранилища и VPN.
 export component FieldCheck inherits Window {
     title: "Input bounds test";
@@ -57,6 +58,7 @@ export component StandardCheck inherits Window {
     out property <int> select-commits;
     out property <length> select-x:select.x+24px;
     out property <length> select-y:select.y+select.height/2;
+    out property <length> select-first-y:select.y+select.height+24px;
     out property <length> form-y:form.content-y;
     out property <length> form-x:form.x+24px;
     out property <length> form-center-y:form.y+form.height/2;
@@ -80,6 +82,54 @@ export component StandardCheck inherits Window {
             items:=ListView{width:parent.width - Measure.scrollbar-gutter;height:parent.height;
                 for i in 40: Text {text:"Запись "+i;height:36px;color:Colors.text;}
             }
+        }
+    }
+}
+
+// Real production components sampled with a pointer over each part. Tests
+// compare actual renderer pixels, not just algebraic properties of a layout.
+export component SelectionAudit inherits Window {
+    preferred-width:393px;preferred-height:220px;min-width:320px;
+    background:Colors.canvas;
+    default-font-family:"IBM Plex Sans";
+    in-out property <bool> dark<=>Colors.dark;
+    in-out property <int> choice<=>segment.choice;
+    out property <length> logical-width:root.width;
+    out property <length> logical-height:root.height;
+    out property <length> segment-x:segment.x;
+    out property <length> segment-y:segment.y;
+    out property <length> segment-w:segment.width;
+    out property <length> segment-h:segment.height;
+    out property <length> row-x:row.x;
+    out property <length> row-y:row.y;
+    out property <length> row-w:row.width;
+    out property <length> row-h:row.height;
+    out property <length> nav-x:nav.x;
+    out property <length> nav-y:nav.y;
+    out property <length> nav-w:nav.width;
+    out property <length> nav-h:nav.height;
+    VerticalLayout {
+        padding:Measure.gap;spacing:Measure.gap;alignment:start;
+        segment:=Segmented{choices:["Прокси","TUN","Приложения"];choice:2;}
+        row:=ProfileRow {
+            entry:{id:"synthetic",title:"Каскад",detail:"XHTTP · рабочая подписка",probe-state:2,probe-text:"48 мс"};
+            selected:true;editable:true;
+        }
+        nav:=NavButton{glyph:"settings";label:"Настройки";selected:true;show-label:true;}
+        Rectangle{vertical-stretch:1;}
+    }
+}
+
+export component AlignmentAudit inherits Window {
+    preferred-width:600px;preferred-height:180px;min-width:500px;
+    background:Colors.canvas;
+    default-font-family:"IBM Plex Sans";
+    in-out property <bool> dark<=>Colors.dark;
+    out property <bool> aligned:rule.aligned;
+    VerticalLayout {
+        padding:Measure.gap;alignment:start;
+        rule:=RuleWideRow {
+            entry:{name:"Geosite: категория RU — реклама",active:true,alternate:false,builtin:true};
         }
     }
 }

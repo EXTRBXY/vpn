@@ -32,6 +32,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
         catalog: Catalog::load(&store)?,
         next_check: Instant::now() + INTERVAL,
         cancelled: Arc::default(),
+        probe_cancel: None,
     };
     session.catalog.show(ui);
     crate::journal::open_archive(ui, &store);
@@ -59,6 +60,16 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let simulated = store.clone();
+    // Only the isolated loopback listener is contacted by the real UI probe.
+    let probe_listener =
+        std::net::TcpListener::bind("127.0.0.1:0").map_err(|_| Error::Unavailable)?;
+    probe_listener
+        .set_nonblocking(true)
+        .map_err(|_| Error::Unavailable)?;
+    let probe_port = probe_listener
+        .local_addr()
+        .map_err(|_| Error::Unavailable)?
+        .port();
     let mut step = 0;
     let start = Instant::now();
     timer.start(
@@ -77,8 +88,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     send("profile", -1);
                     assert_eq!(ui.get_page(), 7);
                     lib.set_link(
-                        "vless://11111111-1111-1111-1111-111111111111@node.example:443#First"
-                            .into(),
+                        format!("vless://11111111-1111-1111-1111-111111111111@127.0.0.1:{probe_port}#First").into(),
                     );
                     send("save-profile", -1);
                 }
@@ -95,15 +105,41 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                         lib.get_profiles().row_data(0).unwrap().title.as_str(),
                         "Второй"
                     );
-                    send("select", 0);
+                    let entry=lib.get_profiles().row_data(0).unwrap();
+                    lib.invoke_probe(entry.id);
+                    assert!(lib.get_probing());
+                    assert_eq!(lib.get_profiles().row_data(0).unwrap().probe_state,1);
                 }
                 3 => {
+                    if lib.get_probing(){return;}
+                    let entry=lib.get_profiles().row_data(0).unwrap();
+                    assert_eq!(entry.probe_state,2);
+                    assert!(entry.probe_text.ends_with(" мс"));
+                    assert!(probe_listener.accept().is_ok());
+                    lib.invoke_probe_all();
+                    assert!(lib.get_probing());
+                }
+                4 => {
+                    if lib.get_probing(){return;}
+                    assert_eq!(lib.get_profiles().row_data(0).unwrap().probe_state,2);
+                    assert!(probe_listener.accept().is_ok());
+                    // Cancelling a repeated measurement keeps the last confirmed value.
+                    let previous=lib.get_profiles().row_data(0).unwrap().probe_text;
+                    lib.invoke_probe_all();
+                    assert!(lib.get_probing());
+                    lib.invoke_stop_probes();
+                    assert!(!lib.get_probing());
+                    assert_eq!(lib.get_profiles().row_data(0).unwrap().probe_text,previous);
+                    send("select",0);
+                }
+                5 => {
                     assert_eq!((ui.get_page(), ui.get_selected()), (0, 0));
+                    assert_eq!(lib.get_profiles().row_data(0).unwrap().probe_state,2);
                     crate::desktop::smoke(&ui, simulated.clone(), launches.take().unwrap());
                     assert!(ui.get_working());
                     ui.invoke_toggle();
                 }
-                4 => {
+                6 => {
                     assert!(ui.get_connected());
                     assert!(
                         simulated
@@ -121,7 +157,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                             .is_none()
                     );
                 }
-                5 => {
+                7 => {
                     if !ui.window().is_visible() {
                         return;
                     }
@@ -129,7 +165,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     assert!(!ui.get_in_tray());
                     crate::tray::action(&ui, "power");
                 }
-                6 => {
+                8 => {
                     assert!(!ui.get_connected());
                     assert!(
                         !simulated
@@ -141,7 +177,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     ui.set_page(4);
                     ui.invoke_choose(1);
                 }
-                7 => {
+                9 => {
                     assert_eq!(simulated.load_settings().unwrap().value.mode, Mode::Tun);
                     assert_eq!(ui.get_page(), 0);
                     send("subscription", -1);
@@ -150,7 +186,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     lib.set_link("https://example.invalid/test".into());
                     send("save-sub", -1);
                 }
-                8 => {
+                10 => {
                     assert_eq!(lib.get_subscriptions().row_count(), 1);
                     assert_eq!(lib.get_profiles().row_count(), 2);
                     send("subscription", 0);
@@ -158,14 +194,14 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     lib.set_confirm(true);
                     send("delete-sub", 0);
                 }
-                9 => {
+                11 => {
                     assert_eq!(lib.get_subscriptions().row_count(), 0);
                     send("profile", 0);
                     assert_eq!(lib.get_engine(), 2);
                     lib.set_confirm(true);
                     send("delete-profile", 0);
                 }
-                10 => {
+                12 => {
                     assert_eq!(lib.get_profiles().row_count(), 0);
                     ui.set_page(2);
                     let options = ui.global::<crate::Options>();
@@ -178,7 +214,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     options.set_mtu("2".into());
                     options.invoke_command("save".into(), 0);
                 }
-                11 => {
+                13 => {
                     let options = ui.global::<crate::Options>();
                     assert!(!options.get_note().is_empty());
                     assert_eq!(simulated.load_settings().unwrap().value.tun_mtu, 1500);
@@ -188,24 +224,24 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     assert!(!options.get_discovering());
                     options.invoke_command("discover".into(), 0);
                 }
-                12 => {
+                14 => {
                     let options = ui.global::<crate::Options>();
                     if options.get_searching() {
                         return;
                     }
                     options.set_filter("нет совпадений".into());
                 }
-                13 => {
+                15 => {
                     let options = ui.global::<crate::Options>();
                     assert_eq!(options.get_results().row_count(), 0);
                     options.set_filter("БРАУЗЕР".into());
                 }
-                14 => {
+                16 => {
                     let options = ui.global::<crate::Options>();
                     assert_eq!(options.get_results().row_count(), 1);
                     options.set_filter("browser.exe".into());
                 }
-                15 => {
+                17 => {
                     let options = ui.global::<crate::Options>();
                     assert_eq!(options.get_results().row_count(), 1);
                     options.set_mtu("1500".into());
@@ -243,7 +279,7 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     }
                     options.invoke_command("save".into(), 0);
                 }
-                16 => {
+                18 => {
                     let s = simulated.load_settings().unwrap().value;
                     assert_eq!(s.tun_app_process_paths, [r"C:\Apps\Browser.exe"]);
                     assert_eq!(s.tun_mtu, 1420);
@@ -297,12 +333,26 @@ pub fn sample(ui: &Preview) {
     let entry = |title: &str, detail: &str| Entry {
         title: title.into(),
         detail: detail.into(),
+        ..Default::default()
     };
     lib.set_profiles(
         [
-            entry("Хельсинки", "TCP  ·  Вручную"),
-            entry("Франкфурт", "XHTTP  ·  Европа"),
-            entry("Амстердам", "WS  ·  Европа"),
+            Entry {
+                id: "sample-1".into(),
+                probe_state: 2,
+                probe_text: "48 мс".into(),
+                ..entry("Хельсинки", "TCP  ·  Вручную")
+            },
+            Entry {
+                id: "sample-2".into(),
+                probe_state: 3,
+                probe_text: "Нет связи".into(),
+                ..entry("Франкфурт", "XHTTP  ·  Европа")
+            },
+            Entry {
+                id: "sample-3".into(),
+                ..entry("Амстердам", "WS  ·  Европа")
+            },
         ]
         .as_slice()
         .into(),

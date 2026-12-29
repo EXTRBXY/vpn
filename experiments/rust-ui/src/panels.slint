@@ -1,4 +1,4 @@
-import { Colors, Measure, Caption, Code, SectionTitle, Divider, Action, Panel, Icon, NavButton, ClippedEditor, Toggle, Segmented, ScrollView, ListView, ListFrame, Select, Pill, TipBox, FormFooter } from "controls.slint";
+import { Colors, Measure, Caption, Code, SectionTitle, Divider, Action, Panel, Icon, IconButton, ClippedEditor, Toggle, Segmented, ScrollView, ListView, ListFrame, Select, Pill, TipBox, FormFooter } from "controls.slint";
 import { Library, Field, Entry } from "library.slint";
 
 export global Journal {
@@ -144,7 +144,7 @@ component Link inherits Action {
     Rectangle {
         x:Measure.inset;y:Measure.inset;
         width:max(0px,parent.width - 2*Measure.inset);height:parent.height - 2*Measure.inset;
-        background:!root.enabled?transparent:root.down?Colors.subtle:root.hover?Colors.hover:root.selected?Colors.active:transparent;
+        background:root.selected?Colors.active:!root.enabled?transparent:root.down?Colors.subtle:root.hover?Colors.hover:transparent;
         border-width:root.keyboard-focused?Measure.focus-width:0px;
         border-color:Colors.blue;
     }
@@ -176,7 +176,7 @@ component Segment inherits Segmented {
 component RuleIdentity inherits VerticalLayout {
     in property <RuleRow> entry;
     in property <bool> domain;
-    horizontal-stretch:1;min-width:0px;alignment:center;spacing:2px;
+    horizontal-stretch:1;min-width:0px;min-height:!root.domain&&root.entry.builtin?60px:44px;alignment:center;spacing:Measure.micro;
     Text {
         text:root.entry.name;color:root.entry.active?Colors.text:Colors.secondary;font-size:14px;font-weight:700;
         wrap:word-wrap;overflow:elide;min-width:0px;max-height:40px;
@@ -189,14 +189,17 @@ component RuleActions inherits HorizontalLayout {
     in property <RuleRow> entry;
     in property <bool> domain;
     in property <int> index;
-    width:112px;spacing:Measure.inset;
-    Toggle {
+    width:112px;height:Measure.control;spacing:Measure.inset;
+    out property <length> switch-center:row-toggle.y+row-toggle.track-center-y;
+    out property <length> delete-center:row-delete.y+row-delete.height/2;
+    row-toggle:=Toggle {
+        height:Measure.control;
         width:68px;title:"";label:root.entry.name+(root.entry.active?" Включено":" Выключено");
         checked:root.entry.active;commit-on-click:false;enabled:!Library.busy;
         toggled=>{Options.command(root.domain?"domain-toggle":"rule-toggle",root.index);}
     }
-    NavButton {
-        glyph:"trash-2";
+    row-delete:=IconButton {
+        danger:true;glyph:"trash-2";
         label:!root.domain&&root.entry.builtin?"Удалить локальную копию "+root.entry.name:"Удалить "+root.entry.name;
         enabled:!Library.busy&&!Options.refreshing;
         clicked=>{Options.command(root.domain?"domain-remove":"rule-remove",root.index);}
@@ -207,9 +210,11 @@ component RuleChoice inherits VerticalLayout {
     in property <RuleRow> entry;
     in property <bool> domain;
     in property <int> index;
+    in property <bool> show-label:true;
     spacing:Measure.inset;min-width:0px;
-    Caption {text:root.domain?"Область исключения":"Действие";height:18px;}
-    Select {
+    out property <length> control-center:picker.y+picker.height/2;
+    if root.show-label:Caption {text:root.domain?"Область исключения":"Действие";height:18px;}
+    picker:=Select {
         model:root.domain?["Только этот домен","Домен и поддомены"]:["Напрямую","Блокировать"];
         accessible-label:root.domain?"Область исключения":"Действие правила";
         current-index:root.entry.alternate?1:0;commit-on-select:false;
@@ -218,38 +223,55 @@ component RuleChoice inherits VerticalLayout {
     }
 }
 
-component RuleItem inherits Rectangle {
+export component RuleWideRow inherits HorizontalLayout {
+    in property <RuleRow> entry;
+    in property <bool> domain;
+    in property <int> index;
+    padding:Measure.gap;spacing:Measure.gap;
+    out property <bool> aligned:abs(choice.y+choice.control-center - (actions.y+actions.switch-center))<0.1px && abs(actions.switch-center - actions.delete-center)<0.1px;
+    RuleIdentity{entry:root.entry;domain:root.domain;}
+    choice:=RuleChoice{entry:root.entry;domain:root.domain;index:root.index;width:184px;height:Measure.control;show-label:false;cross-axis-self-alignment:center;}
+    actions:=RuleActions{entry:root.entry;domain:root.domain;index:root.index;cross-axis-self-alignment:center;}
+}
+
+export component RuleItem inherits Rectangle {
     in property <RuleRow> entry;
     in property <bool> domain;
     in property <int> index;
     private property <bool> wide:root.width>=500px;
     background:Colors.canvas;
     border-width:1px;border-color:Colors.line;min-width:0px;
-    if root.wide:HorizontalLayout {
-        padding:Measure.gap;spacing:Measure.gap;
-        RuleIdentity{entry:root.entry;domain:root.domain;}
-        RuleChoice{entry:root.entry;domain:root.domain;index:root.index;width:184px;}
-        VerticalLayout { alignment:center;RuleActions{entry:root.entry;domain:root.domain;index:root.index;} }
-    }
+    if root.wide:RuleWideRow{entry:root.entry;domain:root.domain;index:root.index;}
     if !root.wide:VerticalLayout {
         padding:Measure.gap;spacing:Measure.gap;
         HorizontalLayout {
-            spacing:Measure.inset;min-height:Measure.primary;
+            spacing:Measure.inset;height:!root.domain&&root.entry.builtin?64px:48px;
             RuleIdentity{entry:root.entry;domain:root.domain;}
-            RuleActions{entry:root.entry;domain:root.domain;index:root.index;}
+            RuleActions{entry:root.entry;domain:root.domain;index:root.index;cross-axis-self-alignment:center;}
         }
         Divider{}
         RuleChoice{entry:root.entry;domain:root.domain;index:root.index;}
     }
 }
+component RuleColumns inherits HorizontalLayout {
+    in property <bool> domain;
+    spacing:Measure.gap;padding-left:Measure.gap;padding-right:Measure.gap;height:24px;
+    Text {text:root.domain?"ИСКЛЮЧЕНИЯ":"НАБОРЫ ПРАВИЛ";color:Colors.text;font-weight:700;font-size:12px;vertical-alignment:center;horizontal-stretch:1;}
+    Text {text:root.domain?"Область исключения":"Действие";width:184px;color:Colors.secondary;font-size:12px;vertical-alignment:center;}
+    HorizontalLayout {width:112px;spacing:Measure.inset;
+        Text{text:"Включено";width:68px;color:Colors.secondary;font-size:12px;horizontal-alignment:center;vertical-alignment:center;}
+        Rectangle{width:40px;}
+    }
+}
+
 component Releases inherits VerticalLayout {
-    spacing: 10px;
+    spacing: Measure.gap;
     Text { text: "Connecting Bridge  ·  " + Updates.version; font-size:18px;font-weight:700; color: Colors.text; }
     Hint { text: Updates.note; }
     if Updates.available: Panel {
         vertical-stretch: 1;
         VerticalLayout {
-            padding: 12px; spacing: 6px;
+            padding: Measure.field-padding; spacing: Measure.gap;
             Text { text: "Версия " + Updates.tag; font-weight: 600; color: Colors.green; }
             ScrollView {
                 Text { text: Updates.notes == "" ? "Нет описания выпуска" : Updates.notes; wrap: word-wrap; color: Colors.text; font-size: 13px; }
@@ -264,7 +286,7 @@ component Releases inherits VerticalLayout {
         clicked => { Updates.command(Updates.ready ? "install" : "download"); }
     }
     HorizontalLayout {
-        spacing: 6px;
+        spacing: Measure.gap;
         if Updates.offer && !Updates.busy: Pill { text: "Позже"; clicked => { Updates.command("later"); } }
         Pill {
             enabled: !Updates.busy || Updates.downloading;
@@ -282,7 +304,7 @@ component AppListRow inherits Rectangle {
     in property <bool> adding;
     height:68px;min-width:0px;
     HorizontalLayout {
-        padding-left:8px;padding-right:8px;spacing:10px;
+        padding-left:Measure.gap;padding-right:Measure.gap;spacing:Measure.gap;
         VerticalLayout {
             width:40px;alignment:center;
             Rectangle {
@@ -299,9 +321,9 @@ component AppListRow inherits Rectangle {
             }
         }
         VerticalLayout {
-            min-width:0px;horizontal-stretch:1;alignment:center;spacing:3px;
-            Text { text:root.entry.title;color:Colors.text;font-size:14px;font-weight:700;overflow:elide;height:20px; }
-            Text { text:root.entry.detail;color:Colors.secondary;font-size:11px;overflow:elide;wrap:word-wrap;min-height:16px;max-height:30px; }
+            min-width:0px;horizontal-stretch:1;alignment:center;spacing:Measure.inset;
+            Text { text:root.entry.title;color:Colors.text;font-size:14px;font-weight:700;overflow:elide;height:20px;Tooltip{TipBox{text:root.entry.title;}} }
+            Text { text:root.entry.detail;color:Colors.secondary;font-size:12px;overflow:elide;wrap:word-wrap;min-height:16px;max-height:30px;Tooltip{TipBox{text:root.entry.detail;}} }
         }
         VerticalLayout {
             width:root.adding?86px:40px;alignment:center;
@@ -310,8 +332,8 @@ component AppListRow inherits Rectangle {
                 label:"Добавить "+root.entry.title+": "+root.entry.detail;
                 clicked=>{Options.command("add-app",root.index);}
             }
-            if !root.adding: NavButton {
-                glyph:"trash-2";label:"Удалить "+root.entry.title+": "+root.entry.detail;enabled:!Library.busy;
+            if !root.adding: IconButton {
+                glyph:"trash-2";danger:true;label:"Удалить "+root.entry.title+": "+root.entry.detail;enabled:!Library.busy;
                 clicked=>{Options.command("remove-app",root.index);}
             }
         }
@@ -329,8 +351,8 @@ component SettingsContent inherits VerticalLayout {
         VerticalLayout {
             spacing:Measure.section-gap;alignment:start;
             if root.section == 1: VerticalLayout {
-                alignment: start;
-                spacing: 6px;
+                alignment:start;
+                spacing:Measure.inset;
                 Switch { title: "Тёмная тема"; active <=> root.dark; toggled=>{root.theme-changed(root.dark);} }
                 Switch { title:"Сворачивать в трей"; description:"При закрытии окна VPN останется включён."; active <=> Options.to-tray; }
                 Switch { title:"Отладочные сообщения"; active <=> Options.debug; }
@@ -340,16 +362,15 @@ component SettingsContent inherits VerticalLayout {
                     accessible-label: "Уровень журнала sing-box";
                     height:Measure.control; min-width: 0px; enabled: !Library.busy;
                 }
-                Hint { text:"Уровень журнала ядра применяется при следующем подключении."; }
-                Divider{}
+                Hint { text:"Применится при следующем подключении."; }
                 Pill { text:"Выйти из приложения"; clicked=>{Library.dispatch("close",-1);} }
             }
             if root.section == 2: VerticalLayout {
-                alignment:start;spacing: 6px;
+                alignment:start;spacing: Measure.gap;
                 Switch { title: "Защищённый DNS (DoH)"; active <=> Options.doh; }
                 Hint {text:Options.doh?"DNS-запросы шифруются по HTTPS.":"Используются DNS-настройки системы.";}
                 if Options.doh: VerticalLayout {
-                    spacing: 6px;
+                    spacing: Measure.gap;
                     HorizontalLayout {
                         spacing:Measure.inset;
                         for preset[i] in ["Cloudflare","Google","Quad9","AdGuard"]: Pill {
@@ -365,13 +386,13 @@ component SettingsContent inherits VerticalLayout {
                 }
             }
             if root.section == 3: VerticalLayout {
-                alignment:start;spacing: 10px;
+                alignment:start;spacing: Measure.gap;
                 Field { title:"Порт локального прокси"; value <=> Options.port; }
                 Field { title:"Адреса, обходящие системный прокси"; value <=> Options.bypass; }
                 Hint { text: "Разделяйте адреса точкой с запятой. Пустое поле вернёт стандартные исключения."; }
             }
             if root.section == 4: VerticalLayout {
-                alignment:start;spacing: 5px;
+                alignment:start;spacing: Measure.inset;
                 Field { title: "Имя интерфейса"; value <=> Options.interface-name; }
                 Field { title:"IPv4-адрес интерфейса (CIDR или auto)";value <=> Options.address; }
                 Field { title: "MTU · 576–9000"; value <=> Options.mtu; }
@@ -382,33 +403,35 @@ component SettingsContent inherits VerticalLayout {
                 Hint{text:"Изменения вступят в силу при следующем подключении.";}
             }
             if root.section == 6: VerticalLayout {
-                alignment:start;spacing: 7px;
+                alignment:start;spacing: Measure.gap;
                 Hint{text:"Выбранные домены будут обходить VPN. Применяется после сохранения и переподключения.";}
                 Field {title:"Домен";hint:"example.org";value<=>Options.domain;}
                 Switch { title: "Включая поддомены"; active <=> Options.subdomains; }
                 Pill { text: "Добавить домен"; enabled: Options.domain != "" && !Library.busy;
                     clicked => { Options.command("domain-add",0); } }
-                if Options.domains.length>0:SectionTitle{title:"ИСКЛЮЧЕНИЯ";}
+                if Options.domains.length>0&&root.width<516px:SectionTitle{title:"ИСКЛЮЧЕНИЯ";}
+                if Options.domains.length>0&&root.width>=516px:RuleColumns{domain:true;}
                 if Options.domains.length==0:Hint{text:"Нет исключений.";}
                 for row[i] in Options.domains: RuleItem { domain: true; entry: row; index: i; }
             }
             if root.section == 7: VerticalLayout {
-                alignment:start;spacing: 9px;
+                alignment:start;spacing: Measure.gap;
                 Hint{text:"Наборы объединяют адреса для прямого подключения или блокировки.";}
                 Switch {title:"Обновлять встроенные наборы автоматически";active <=> Options.automatic;}
                 if Options.automatic: Field { title: "Интервал в часах · 1–720"; value <=> Options.hours; }
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: Measure.gap;
                     Pill { text: "Импорт .srs"; enabled: !Library.busy;
                         clicked => { Options.command("import",0); } }
                     Pill { text: Options.refreshing ? "Загрузка…" : "Обновить списки"; enabled: !Options.refreshing && !Library.busy;
                         clicked => { Options.command("refresh",0); } }
                 }
-                SectionTitle{title:"НАБОРЫ ПРАВИЛ";}
+                if root.width<516px:SectionTitle{title:"НАБОРЫ ПРАВИЛ";}
+                if Options.rules.length>0&&root.width>=516px:RuleColumns{}
                 for row[i] in Options.rules: RuleItem { entry: row; index: i; }
             }
             if root.section == 8: VerticalLayout {
-                alignment:start;spacing: 6px;
+                alignment:start;spacing: Measure.gap;
                 Hint{text:"Только для XHTTP через Xray. Меняйте значения, если нужно настроить повторное использование соединений.";}
                 Field {title:"Макс. параллельных потоков";value <=> Options.concurrency;}
                 Field {title:"Макс. соединений";value <=> Options.connections;}
@@ -420,9 +443,9 @@ component SettingsContent inherits VerticalLayout {
         }
     }
     if root.section == 5: VerticalLayout {
-        spacing: 6px;
+        spacing: Measure.gap;
         HorizontalLayout {
-            spacing: 6px;
+            spacing: Measure.gap;
             Pill { text: "Выбрать .exe"; enabled: !Library.busy; clicked => { Options.command("pick",0); } }
             Pill { text: Options.discovering ? "Мой список" : "Найти программы"; enabled: !Library.busy;
                 clicked => { Options.command("discover",0); } }
@@ -459,7 +482,7 @@ component SettingsContent inherits VerticalLayout {
 component SettingsNav inherits VerticalLayout {
     in property <int> current: Options.section;
     in property <[string]> glyphs;
-    spacing:2px;
+    spacing:Measure.micro;
     for glyph[i] in root.glyphs:Link {
         title:Options.titles[i+1];glyph:glyph;selected:root.current==i+1;
         value:i==1?(Options.doh?"DoH":"Системный"):i==4?Options.apps.length:i==5?Options.domains.length:i==8?(Updates.available?Updates.tag:Updates.version):"";
@@ -477,22 +500,22 @@ export component SettingsPanel inherits VerticalLayout {
     private property <int> section: root.wide && Options.section == 0 ? 1 : Options.section;
     private property <bool> wide:root.width>=720px;
     private property <[string]> glyphs:["settings","globe","network","monitor","grid-2x2","route","list-tree","git-merge","download"];
-    spacing:12px;
+    spacing:Measure.field-padding;
     HorizontalLayout {
-        height:40px;spacing:8px;
-        if !root.wide&&root.section!=0:NavButton { glyph:"arrow-left";label:"К разделам";enabled:!Library.busy;clicked=>{Options.command("stop-search",0);Options.section=0;} }
+        height:40px;spacing:Measure.gap;
+        if !root.wide&&root.section!=0:IconButton { glyph:"arrow-left";label:"К разделам";enabled:!Library.busy;clicked=>{Options.command("stop-search",0);Options.section=0;} }
         Text {text:root.wide?"Настройки":Options.titles[root.section];font-size:24px;font-weight:700;color:Colors.text;vertical-alignment:center;horizontal-stretch:1;}
     }
     if root.wide:HorizontalLayout {
-        spacing:24px;
+        spacing:Measure.gutter;
         VerticalLayout {
-            width:248px;spacing:8px;
+            width:248px;spacing:Measure.gap;
             SectionTitle {title:"РАЗДЕЛЫ";}
             ScrollView { SettingsNav { glyphs: root.glyphs; current: root.section; } }
         }
         Rectangle {width:1px;background:Colors.line;}
         VerticalLayout {
-            horizontal-stretch:1;spacing:12px;
+            horizontal-stretch:1;spacing:Measure.field-padding;
             if root.section!=0:SectionTitle {title:Options.titles[root.section];}
             SettingsContent {section:root.section;apps-mode:root.apps-mode;dark<=>root.dark;theme-changed(value)=>{root.theme-changed(value);}}
         }
@@ -511,7 +534,7 @@ component JournalInfo inherits VerticalLayout {
     callback check();
     in property <bool> checking;
     in property <string> status;
-    spacing:8px;
+    spacing:Measure.gap;
     SectionTitle{title:"СЛУЖБА";}
     Hint{text:root.status;max-height:64px;}
     Pill{text:root.checking?"Проверка…":"Проверить службу";enabled:!root.checking;clicked=>{root.check();}}
@@ -528,7 +551,7 @@ component JournalEntries inherits VerticalLayout {
     spacing:Measure.gap;
     if !root.compact:SectionTitle{title:"СОБЫТИЯ";}
     HorizontalLayout {
-        height:Measure.control;spacing:8px;
+        height:Measure.control;spacing:Measure.gap;
         Rectangle {
             background:Colors.surface;border-width:1px;border-color:edit.has-focus?Colors.blue:Colors.outline;horizontal-stretch:1;min-width:0px;clip:true;
             edit:=ClippedEditor{x:12px;width:max(0px,parent.width - 24px);height:parent.height;hint:"Поиск";label:"Поиск в журнале";text<=>Journal.query;edited=>{Journal.command("refresh");}}
@@ -555,7 +578,7 @@ component JournalEntries inherits VerticalLayout {
     }
     Hint{text:Journal.note==""?"Время UTC  ·  Сначала новые":Journal.note;}
     HorizontalLayout {
-        spacing:8px;
+        spacing:Measure.gap;
         Pill{text:"Копировать";tip:"Копирует записи, подходящие текущему фильтру";enabled:Journal.lines.length>0;clicked=>{Journal.command("copy");}}
         Pill{text:"В файл";tip:"Сохранить весь журнал, независимо от фильтра";clicked=>{Journal.command("save");}}
         Pill{text:"Очистить";tip:"Очистить экранный журнал, не архив";danger:true;clicked=>{Journal.command("clear");}}
@@ -563,7 +586,7 @@ component JournalEntries inherits VerticalLayout {
 }
 
 export component JournalPanel inherits VerticalLayout {
-    spacing:12px;callback check();
+    spacing:Measure.field-padding;callback check();
     in property <bool> checking;
     in property <string> status;
     private property <bool> wide:root.width>=720px;
@@ -571,12 +594,12 @@ export component JournalPanel inherits VerticalLayout {
     Timer{interval:600ms;triggered=>{Journal.command("refresh");}}
     init=>{Journal.command("refresh");}
     HorizontalLayout {
-        height:40px;spacing:8px;
+        height:40px;spacing:Measure.gap;
         Text{text:"Журнал";font-size:24px;font-weight:700;color:Colors.text;vertical-alignment:center;horizontal-stretch:1;}
         if !root.wide:Pill{width:136px;text:root.checking?"Проверка…":"Проверить службу";enabled:!root.checking;clicked=>{root.check();}}
     }
     if root.wide:HorizontalLayout {
-        spacing:24px;
+        spacing:Measure.gutter;
         JournalInfo{width:248px;checking:root.checking;status:root.status;check=>{root.check();}}
         Rectangle{width:1px;background:Colors.line;}
         JournalEntries{horizontal-stretch:1;}
