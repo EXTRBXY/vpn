@@ -4,7 +4,7 @@ mod product;
 fn main() {
     product::configure(
         "NothingVpn.Desktop.Wpf.exe",
-        "Nothing VPN Desktop",
+        "nothing",
         "nothing-vpn-preview",
     );
 }

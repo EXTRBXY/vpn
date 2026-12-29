@@ -23,7 +23,7 @@ fn main() {
     if let Err(error) = nothing_vpn_service::host::windows::run_service() {
         // Не запускаем привилегированное ядро из консоли как обход SCM.
         eprintln!(
-            "Не удалось запустить службу Nothing VPN: {}",
+            "Не удалось запустить службу nothing: {}",
             error.raw_os_error().unwrap_or(1)
         );
         std::process::exit(1);
@@ -31,6 +31,6 @@ fn main() {
 }
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("Служба Nothing VPN предназначена для Windows.");
+    eprintln!("Служба nothing предназначена для Windows.");
     std::process::exit(1);
 }

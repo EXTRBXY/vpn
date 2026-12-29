@@ -42,7 +42,7 @@ pub fn after_exit() {
             MessageBoxW(
                 std::ptr::null_mut(),
                 text.as_ptr(),
-                windows_sys::core::w!("Nothing VPN"),
+                windows_sys::core::w!("nothing"),
                 MB_ICONERROR,
             );
         }

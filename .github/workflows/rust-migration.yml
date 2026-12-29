@@ -6,6 +6,7 @@ on:
       - codex/rust-migration
       - codex/bridge-ui
       - codex/bridge-telemetry
+      - codex/nothing-desktop
     paths:
       - 'experiments/**'
       - 'src/NothingVpn.Application/**'

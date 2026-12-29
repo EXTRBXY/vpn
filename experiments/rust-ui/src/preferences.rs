@@ -151,6 +151,7 @@ pub fn load(ui: &Preview, s: &AppState) {
     o.set_results(Default::default());
     xmux(&o, s);
     lists(&o, s);
+    o.invoke_remember();
 }
 
 fn collect(o: &Options, mut s: AppState) -> Result<AppState> {
@@ -465,6 +466,7 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
         .set_minimum(if initial.debug_logs { 1 } else { 2 });
     let weak = ui.as_weak();
     let draft = Arc::new(Mutex::new(initial.clone()));
+    let saved = Arc::new(Mutex::new(initial.clone()));
     let removed = Arc::new(Mutex::new(Vec::new()));
     let scan = std::cell::RefCell::new(Arc::new(AtomicBool::new(false)));
     ui.global::<Options>().on_command(move |cmd, index| {
@@ -515,6 +517,12 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
                 close_search(&o, &scan.borrow());
                 o.set_note("Программа добавлена. Сохраните настройки.".into());
             }
+            let baseline = saved.lock().unwrap();
+            o.set_lists_changed(
+                state.user_rule_sets != baseline.user_rule_sets
+                    || state.tun_app_process_paths != baseline.tun_app_process_paths
+                    || state.domain_exceptions != baseline.domain_exceptions,
+            );
             return;
         }
         let mut data = None;
@@ -549,6 +557,7 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
         }
         let target = weak.clone();
         let draft = draft.clone();
+        let saved = saved.clone();
         let removed = removed.clone();
         let deletions = removed.lock().unwrap().clone();
         let store = store.clone();
@@ -607,6 +616,7 @@ pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
                                 });
                             }
                             load(&ui, &s);
+                            *saved.lock().unwrap() = s.clone();
                             *draft.lock().unwrap() = s;
                             o.set_note(
                                 if save && ui.get_connected() {

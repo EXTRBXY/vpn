@@ -2,6 +2,51 @@ use crate::{Preview, Telemetry, TrafficBar};
 use nothing_vpn_protocol::TrafficSample;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+struct Pending {
+    samples: Option<Vec<TrafficSample>>,
+    changed: bool,
+}
+
+#[derive(Default, Clone)]
+pub struct Feed(Arc<Mutex<Pending>>);
+
+impl Feed {
+    pub fn publish(&self, samples: Option<Vec<TrafficSample>>) {
+        let mut pending = self.0.lock().unwrap();
+        if pending.samples != samples {
+            pending.samples = samples;
+            pending.changed = true;
+        }
+    }
+
+    fn take_change(&self) -> Option<Option<Vec<TrafficSample>>> {
+        let mut pending = self.0.lock().unwrap();
+        std::mem::take(&mut pending.changed).then(|| pending.samples.clone())
+    }
+}
+
+// Только видимая главная страница строит строки, шкалу и модель Slint.
+// Рабочий поток заменяет один снимок независимо от скорости отрисовки.
+pub fn bind(ui: &Preview) -> Feed {
+    let feed = Feed::default();
+    let source = feed.clone();
+    let weak = ui.as_weak();
+    ui.on_refresh_traffic(move || {
+        if let Some(ui) = weak.upgrade()
+            && ui.get_page() == 0
+            && ui.window().is_visible()
+            && !ui.window().is_minimized()
+            && let Some(samples) = source.take_change()
+        {
+            apply(&ui, samples);
+        }
+    });
+    feed
+}
+
 fn rate(bytes: u64) -> String {
     if bytes < 1024 {
         format!("{bytes} Б/с")
@@ -84,6 +129,23 @@ pub fn sample(ui: &Preview) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hidden_view_keeps_only_latest_snapshot_and_clears_on_disconnect() {
+        let feed = Feed::default();
+        for n in 1..=100 {
+            feed.publish(Some(vec![TrafficSample {
+                observed_at_ms: n,
+                received_bytes: n,
+                sent_bytes: 0,
+            }]));
+        }
+        assert_eq!(feed.take_change().unwrap().unwrap()[0].observed_at_ms, 100);
+        assert!(feed.take_change().is_none());
+        feed.publish(None);
+        assert!(matches!(feed.take_change(), Some(None)));
+        feed.publish(None);
+        assert!(feed.take_change().is_none());
+    }
     #[test]
     fn zero_missing_and_shared_scale_are_distinct() {
         let sample = |up, down, id| TrafficSample {

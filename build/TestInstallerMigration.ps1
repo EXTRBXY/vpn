@@ -35,13 +35,37 @@ function Assert-UserState {
     }
 }
 
+function Assert-DesktopIdentity {
+    param([bool]$IsRust)
+    $brand, $old = if ($IsRust) { 'nothing', 'Nothing VPN' } else { 'Nothing VPN', 'nothing' }
+    $programs = [Environment]::GetFolderPath('CommonPrograms')
+    $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+    $client = Join-Path $installed 'NothingVpn.Desktop.Wpf.exe'
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($link in @((Join-Path $programs "$brand\$brand.lnk"), (Join-Path $desktop "$brand.lnk"))) {
+        if (-not (Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $client) {
+            throw "Wrong shortcut or target: $link"
+        }
+    }
+    foreach ($link in @((Join-Path $programs "$old\$old.lnk"), (Join-Path $desktop "$old.lnk"), (Join-Path $programs "$old\Uninstall $old.lnk"))) {
+        if (Test-Path -LiteralPath $link) { throw "Duplicate shortcut: $link" }
+    }
+    $command = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name NothingVpn
+    if ($command -ne ('"' + $client + '"')) { throw 'Incorrect autorun command' }
+    if ($IsRust) {
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($client)
+        if ($info.FileDescription -cne $brand -or $info.ProductName -cne $brand) { throw 'Incorrect Rust desktop name' }
+    }
+}
+
 function Install-And-Check {
     param([string]$Artifacts, [string]$Label)
     $setup = Join-Path $Artifacts 'installer\NothingVpnSetup.exe'
     $expectedHash = ((Get-Content -LiteralPath ($setup + '.sha256') -Raw) -split '\s+')[0]
     if ((Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $expectedHash) { throw "Bad installer checksum for $Label" }
     $log = Join-Path $logs "$Label.log"
-    $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NORUNCLIENT', '/TASKS=""', "/LOG=`"$log`"") -PassThru -Wait
+    $tasks = if ($Label -eq 'dotnet-baseline') { '/TASKS="desktopicon,autorun"' } else { '/TASKS="desktopicon"' }
+    $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART', '/NORUNCLIENT', $tasks, "/LOG=`"$log`"") -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Installer $Label failed: $($process.ExitCode)" }
     $svc = Get-Service -Name NothingVpn
     $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
@@ -63,6 +87,7 @@ function Install-And-Check {
     if ($LASTEXITCODE -ne 0) { throw "WPF IPC failure ($Label)" }
     cargo run --manifest-path (Join-Path $root 'experiments/Cargo.toml') --release --locked --target x86_64-pc-windows-msvc -p nothing-vpn-service --example service_status
     if ($LASTEXITCODE -ne 0) { throw "Rust IPC failure ($Label)" }
+    Assert-DesktopIdentity -IsRust ($Artifacts -eq $rust)
     Assert-UserState
     Write-Host "$Label installed: stable SCM identity, expected binaries, IPC, user marker and WinINET verified."
 }

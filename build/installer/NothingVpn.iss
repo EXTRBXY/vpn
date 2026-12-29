@@ -3,7 +3,13 @@
 ; сборки, в каталоге публикации должны быть NothingVpn.Desktop.Wpf.exe, NothingVpn.Service.exe, sing-box.exe, xray.exe
 ; и xray-LICENSE.txt (Xray — выход для XHTTP и REALITY, ADR-0002).
 
-#define MyAppName "Nothing VPN"
+#ifdef RustClient
+  #define MyAppName "nothing"
+  #define PreviousName "Nothing VPN"
+#else
+  #define MyAppName "Nothing VPN"
+  #define PreviousName "nothing"
+#endif
 #define MyAppExeName "NothingVpn.Desktop.Wpf.exe"
 #define MyServiceExeName "NothingVpn.Service.exe"
 ; Имя службы задано в коде (NothingVpnWindowsService.Name), канал — NothingVpn.Service.
@@ -44,6 +50,10 @@ DefaultDirName={autopf}\NothingVpn
 DisableDirPage=yes
 UsePreviousAppDir=no
 DefaultGroupName={#MyAppName}
+UsePreviousGroup=no
+#ifdef RustClient
+SetupIconFile=..\..\experiments\rust-ui\assets\nothing.ico
+#endif
 DisableProgramGroupPage=yes
 OutputDir={#InstallerOutputDir}
 OutputBaseFilename=NothingVpnSetup
@@ -78,6 +88,13 @@ Source: "{#PublishDir}\xray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\xray-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\wintun.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#PublishDir}\*.pdb"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+
+[InstallDelete]
+; Только стандартные общие ярлыки прежнего варианта этой же установки.
+Type: files; Name: "{commonprograms}\{#PreviousName}\{#PreviousName}.lnk"; Check: SwitchingClient
+Type: files; Name: "{commonprograms}\{#PreviousName}\Uninstall {#PreviousName}.lnk"; Check: SwitchingClient
+Type: dirifempty; Name: "{commonprograms}\{#PreviousName}"; Check: SwitchingClient
+Type: files; Name: "{commondesktop}\{#PreviousName}.lnk"; Check: SwitchingClient
 
 [Icons]
 ; Ярлыки — для всех пользователей: программа и служба ставятся на машину, а при UAC от другого администратора
@@ -333,7 +350,7 @@ begin
   if not Result then
     Exit;
 
-  Sc('description ' + ServiceName + ' "Ядро Nothing VPN: запускает sing-box и Xray по командам интерфейса."');
+  Sc('description ' + ServiceName + ' "Ядро {#MyAppName}: запускает sing-box и Xray по командам интерфейса."');
   { Падение — перезапуск через 5 с, 10 с, затем раз в минуту; счётчик сбрасывается через сутки. failureflag —
     то же при остановке с кодом ошибки (например, имя канала занято чужим процессом). }
   Sc('failure ' + ServiceName + ' reset= 86400 actions= restart/5000/restart/10000/restart/60000');
@@ -356,11 +373,22 @@ end;
 
 { ---------- Установка ---------- }
 
+function SwitchingClient(): Boolean;
+var
+  Key, Name, InstallPath: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2D610D2-2A69-4D7A-9B06-6C0B4E5F5C87}_is1';
+  Result := RegQueryStringValue(HKLM, Key, 'Inno Setup: App Path', InstallPath)
+    and (CompareText(InstallPath, ExpandConstant('{app}')) = 0)
+    and RegQueryStringValue(HKLM, Key, 'DisplayName', Name)
+    and ((Name = '{#PreviousName}') or (Pos('{#PreviousName} ', Name) = 1));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if not StopNothingVpnService() then
-    Result := 'Не удалось остановить службу Nothing VPN. Закройте Nothing VPN, перезагрузите компьютер и повторите установку.';
+    Result := 'Не удалось остановить службу {#MyAppName}. Закройте {#MyAppName}, перезагрузите компьютер и повторите установку.';
 end;
 
 { Убирает старую per-user установку (≤ 0.6.8) и переносит автозапуск — от имени исходного пользователя, чтобы
@@ -391,10 +419,10 @@ begin
     Exit;
 
   if not RegisterNothingVpnService() then
-    SuppressibleMsgBox('Не удалось зарегистрировать службу Nothing VPN. Подключение будет недоступно; ' +
+    SuppressibleMsgBox('Не удалось зарегистрировать службу {#MyAppName}. Подключение будет недоступно; ' +
       'подробности — в журнале установки. Попробуйте переустановить приложение.', mbError, MB_OK, IDOK)
   else if not StartNothingVpnService() then
-    SuppressibleMsgBox('Служба Nothing VPN зарегистрирована, но не запустилась. Подробности — в журнале событий ' +
+    SuppressibleMsgBox('Служба {#MyAppName} зарегистрирована, но не запустилась. Подробности — в журнале событий ' +
       'Windows (Приложение, источник NothingVpn). Попробуйте перезагрузить компьютер.', mbError, MB_OK, IDOK);
 
   MigrateUserInstall();

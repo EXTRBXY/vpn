@@ -97,9 +97,10 @@ fn bind<E: Engine + Send + 'static, P: Proxy + Send + 'static>(
 ) -> bool {
     let (tx, rx) = mpsc::channel();
     let target = ui.as_weak();
+    let traffic = crate::telemetry::bind(ui);
     if std::thread::Builder::new()
         .name("vpn-session".into())
-        .spawn(move || worker(target, store, vpn, rx))
+        .spawn(move || worker(target, store, vpn, rx, traffic))
         .is_err()
     {
         return false;
@@ -168,9 +169,10 @@ fn worker<E: Engine, P: Proxy>(
     store: Arc<Store>,
     mut vpn: Connection<E, P>,
     rx: Receiver<Action>,
+    traffic: crate::telemetry::Feed,
 ) {
     let mut last = None;
-    let mut last_traffic = None;
+
     let mut delay = Duration::ZERO;
     loop {
         let action = match rx.recv_timeout(delay) {
@@ -201,25 +203,14 @@ fn worker<E: Engine, P: Proxy>(
             None
         };
         delay = Duration::from_secs(if running || result.is_err() { 2 } else { 6 });
-        let traffic = if vpn.available {
-            vpn.status.as_ref().and_then(|s| s.traffic.clone())
-        } else {
-            None
-        };
-        if traffic != last_traffic {
-            last_traffic = traffic.clone();
-            if target
-                .upgrade_in_event_loop(move |ui| crate::telemetry::apply(&ui, traffic))
-                .is_err()
-            {
-                return;
-            }
-        }
+        let samples = vpn.status.as_mut().and_then(|s| s.traffic.take());
+        traffic.publish(if vpn.available { samples } else { None });
+        let uncertain = !vpn.available;
+        // WinINET меняется независимо от состояния службы, в том числе в трее.
+        let missing = !uncertain && vpn.proxy_missing();
         let key = (
-            vpn.status.clone().map(|mut s| {
-                s.traffic = None;
-                s
-            }),
+            vpn.status.clone(),
+            missing,
             vpn.available,
             if passive || result == Err(crate::connection::RECOVERY) {
                 result.err()
@@ -232,6 +223,9 @@ fn worker<E: Engine, P: Proxy>(
         }
         match result {
             Err(e) => crate::journal::event("app/connection", 3, &e.to_string()),
+            Ok(()) if missing => {
+                crate::journal::event("app/connection", 3, "Системный прокси не активен.")
+            }
             Ok(()) => crate::journal::event(
                 "app/connection",
                 2,
@@ -267,8 +261,6 @@ fn worker<E: Engine, P: Proxy>(
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| "Профиль службы".into());
         }
-        let uncertain = !vpn.available;
-        let missing = !uncertain && vpn.proxy_missing();
         let note = match result {
             _ if missing => "Системный прокси не активен. Переподключитесь.".into(),
             Err(e) => e.to_string(),

@@ -23,7 +23,7 @@ use windows_sys::Win32::{
 };
 
 pub const PIPE: &str = r"\\.\pipe\NothingVpn.Service";
-const UNAVAILABLE: &str = "Служба Nothing VPN недоступна.";
+pub const UNAVAILABLE: &str = "Служба nothing недоступна.";
 const UNTRUSTED: &str = "Не удалось подтвердить подлинность службы. Запрос не отправлен.";
 
 fn open_pipe(path: &str) -> io::Result<std::fs::File> {

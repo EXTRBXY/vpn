@@ -4,7 +4,7 @@ use std::{env, fs, path::PathBuf};
 pub fn configure(original_filename: &str, description: &str, binary: &str) {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let props = root.join("Directory.Build.props");
-    let icon = root.join("src/NothingVpn.Desktop.Wpf/Assets/app.ico");
+    let icon = root.join("experiments/rust-ui/assets/nothing.ico");
     println!("cargo:rerun-if-changed={}", props.display());
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-changed=../windows-product.rs");
@@ -45,7 +45,7 @@ pub fn configure(original_filename: &str, description: &str, binary: &str) {
         let mut resource = winresource::WindowsResource::new();
         resource
             .set_icon(icon.to_str().expect("Icon path"))
-            .set("ProductName", "Nothing VPN")
+            .set("ProductName", "nothing")
             .set("CompanyName", "NothingVpn")
             .set("FileDescription", description)
             .set("OriginalFilename", original_filename)

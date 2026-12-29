@@ -1,5 +1,5 @@
 use crate::connection::Engine;
-use nothing_vpn_protocol::windows_pipe::{PIPE, trusted_pipe};
+use nothing_vpn_protocol::windows_pipe::{PIPE, UNAVAILABLE, trusted_pipe};
 use nothing_vpn_protocol::{Command, EngineStatus, Mode, QueryError, exchange};
 use nothing_vpn_storage::{ConnectRequest, Error, Result as StoreResult};
 use std::io;
@@ -11,7 +11,6 @@ use tokio::time::timeout;
 pub fn log_pipe() -> Result<NamedPipeClient, &'static str> {
     trusted_pipe(PIPE)
 }
-const UNAVAILABLE: &str = "Служба Nothing VPN недоступна.";
 
 pub fn check() -> &'static str {
     let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {

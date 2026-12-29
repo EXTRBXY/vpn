@@ -16,13 +16,15 @@ export global Telemetry {
 
 export component TrafficPanel inherits VerticalLayout {
     in property <bool> online;
+    in property <bool> compact;
+    in property <bool> expanded: true;
     private property <int> count: Telemetry.samples.length;
-    private property <int> shown: Telemetry.selected >= 0 && Telemetry.selected < root.count ? Telemetry.selected : root.count - 1;
+    private property <int> shown: root.expanded && Telemetry.selected >= 0 && Telemetry.selected < root.count ? Telemetry.selected : root.count - 1;
     private property <color> received-color: Colors.blue;
-    private property <color> sent-color: Colors.secondary;
+    private property <color> sent-color: Colors.sent;
     spacing: 6px;
-    SectionTitle { title:"ТРАФИК ЯДРА"; }
-    Caption { text:"Прямые и проксированные потоки"; height:18px; }
+    if !root.compact || root.expanded: SectionTitle { title:"ТРАФИК ЯДРА"; }
+    Caption { text: root.compact ? "Трафик ядра · все потоки" : "Прямые и проксированные потоки"; height:18px; }
     if !root.online || root.count==0: Caption {
         text:root.online?"Измерения пока недоступны":"Измерения начнутся после подключения";
         height:20px;
@@ -33,16 +35,16 @@ export component TrafficPanel inherits VerticalLayout {
             height:48px;spacing:12px;
             VerticalLayout {
                 horizontal-stretch:1;spacing:2px;
-                Caption { text:"Приём"; color:root.received-color;height:16px; }
-                Text { text:Telemetry.samples[root.shown].received; color:Colors.text;font-size:20px;font-weight:700;vertical-alignment:center;overflow:elide; }
+                Caption { text:"↓  Приём"; color:root.received-color;height:16px; }
+                Text { text:Telemetry.samples[root.shown].received; color:Colors.text;font-size:root.compact ? 19px : 23px;font-weight:700;vertical-alignment:center;overflow:elide; }
             }
             VerticalLayout {
                 horizontal-stretch:1;spacing:2px;
-                Caption { text:"Отправка";color:root.sent-color;height:16px; }
-                Text { text:Telemetry.samples[root.shown].sent; color:Colors.text;font-size:20px;font-weight:700;vertical-alignment:center;overflow:elide; }
+                Caption { text:"↑  Отправка";color:root.sent-color;height:16px; }
+                Text { text:Telemetry.samples[root.shown].sent; color:Colors.text;font-size:root.compact ? 19px : 23px;font-weight:700;vertical-alignment:center;overflow:elide; }
             }
         }
-        HorizontalLayout {
+        if root.expanded: HorizontalLayout {
             height:18px;
             Caption { text:Telemetry.selected>=0 ? Telemetry.samples[root.shown].time : "За последний интервал ≈1 с"; horizontal-stretch:1; }
             if Telemetry.selected>=0:Action {
@@ -51,9 +53,9 @@ export component TrafficPanel inherits VerticalLayout {
                 clicked=>{Telemetry.selected=-1;}
             }
         }
-        if Telemetry.scale!="":Code { text:"Шкала: "+Telemetry.scale; height:16px; }
-        if Telemetry.scale!="":Rectangle {
-            height:64px;
+        if root.expanded && Telemetry.scale!="":Code { text:"Шкала: "+Telemetry.scale; height:16px; }
+        if root.expanded && Telemetry.scale!="":Rectangle {
+            height: root.compact ? 60px : 92px;
             HorizontalLayout {
                 spacing:2px;
                 // Пустые интервалы остаются пустыми, не рисуем искусственные нули.
@@ -77,6 +79,6 @@ export component TrafficPanel inherits VerticalLayout {
                 }
             }
         }
-        Caption { text:Telemetry.scale==""?"Всё измеренное окно без обмена":"Окно: ≈\{root.count} с";height:17px; }
+        if root.expanded: Caption { text:Telemetry.scale==""?"Всё измеренное окно без обмена":"Окно: ≈\{root.count} с";height:17px; }
     }
 }

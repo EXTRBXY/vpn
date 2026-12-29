@@ -43,7 +43,7 @@ export component Pill inherits Action {
     in property <bool> danger;
     label:text;height:Measure.control;
     focus-color:root.prominent?Colors.on-accent:Colors.blue;
-    border-width:1px;
+    border-width:root.prominent || !root.enabled ? 0px : 1px;
     border-color:!root.enabled?Colors.line:root.prominent?Colors.blue:root.primary?Colors.blue:Colors.outline;
     background:!root.enabled?Colors.surface:root.down?Colors.subtle:root.hover?Colors.hover:root.prominent?Colors.blue:root.primary?Colors.active:Colors.canvas;
     Text {
@@ -71,7 +71,7 @@ export component Field inherits VerticalLayout {
         height:root.secret?24px:20px;
         spacing:4px;
         Text {
-            text:root.title;color:Colors.secondary;font-size:12px;
+            text:root.title;color:Colors.secondary;font-size:13px;
             vertical-alignment:center;overflow:elide;horizontal-stretch:1;
         }
         // Вставка явно подписана и вынесена из поля: она заменяет черновик.
@@ -82,7 +82,7 @@ export component Field inherits VerticalLayout {
             HorizontalLayout {
                 padding-left:4px;padding-right:4px;spacing:4px;
                 Icon { text:"\u{E77F}";width:16px;font-size:14px;ink:Colors.blue; }
-                Text { text:"Вставить";color:Colors.blue;font-size:12px;vertical-alignment:center; }
+                Text { text:"Вставить";color:Colors.blue;font-size:13px;vertical-alignment:center; }
             }
             clicked => { Library.dispatch("paste", -1); }
         }
@@ -172,7 +172,7 @@ export component QuotaMeter inherits VerticalLayout {
         Text{text:root.data.spent;color:Colors.text;font-size:14px;vertical-alignment:center;overflow:elide;horizontal-stretch:root.show-title?0:1;}
     }
     Caption{text:root.data.limit;height:18px;}
-    Text{text:root.data.detail;color:Colors.secondary;font-size:12px;wrap:word-wrap;min-height:18px;max-height:34px;overflow:elide;}
+    Text{text:root.data.detail;color:Colors.secondary;font-size:13px;wrap:word-wrap;min-height:18px;max-height:34px;overflow:elide;}
     if root.data.bounded:Rectangle {
         height:8px;background:Colors.subtle;
         Rectangle{x:0px;y:0px;height:100%;width:parent.width*max(0,min(1,root.data.fraction));background:root.data.warning?Colors.warning:Colors.blue;animate width{duration:240ms;easing:ease-out;}}
@@ -211,8 +211,8 @@ component EditorContext inherits VerticalLayout {
     if root.sub&&Library.index>=0&&Library.index<Library.quotas.length:QuotaMeter{data:Library.quotas[Library.index];show-title:false;}
     if (!root.sub||Library.index<0||Library.index>=Library.quotas.length)&&Library.detail!="":Text{text:Library.detail;color:Colors.text;font-size:13px;wrap:word-wrap;}
     if (!root.sub||Library.index<0||Library.index>=Library.quotas.length)&&Library.detail=="":Text{text:root.sub?"Данные появятся после загрузки подписки.":"Сведения будут доступны после сохранения.";color:Colors.secondary;font-size:13px;wrap:word-wrap;}
-    if root.sub&&!root.existing: Text {text:"После сохранения клиент сразу загрузит подписку.";color:Colors.secondary;font-size:12px;wrap:word-wrap;}
-    if !root.sub:Text { text:"Авто выбирает ядро по параметрам профиля. Изменения применятся при следующем подключении.";color:Colors.secondary;font-size:12px;wrap:word-wrap; }
+    if root.sub&&!root.existing: Text {text:"После сохранения клиент сразу загрузит подписку.";color:Colors.secondary;font-size:13px;wrap:word-wrap;}
+    if !root.sub:Text { text:"Авто выбирает ядро по параметрам профиля. Изменения применятся при следующем подключении.";color:Colors.secondary;font-size:13px;wrap:word-wrap; }
     Rectangle { vertical-stretch:1; }
 }
 
@@ -228,7 +228,7 @@ export component LibraryPanel inherits VerticalLayout {
     padding-top:4px;
     if root.page == 5: VerticalLayout {
         spacing: 14px;
-        Text { text: "Nothing VPN"; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
+        Text { text: "nothing"; font-size:24px;font-weight:700; color: Colors.text; height: 34px; }
         Panel {
             VerticalLayout {
                 padding: 18px; spacing: 12px;
@@ -303,6 +303,7 @@ export component LibraryPanel inherits VerticalLayout {
         }
         ScrollView {
             VerticalLayout {
+                padding-right: 12px;
                 spacing:8px;
                 HorizontalLayout {
                     spacing:24px;

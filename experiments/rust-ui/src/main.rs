@@ -12,6 +12,7 @@ mod instance;
 mod instance_tests;
 mod journal;
 mod library;
+mod mark;
 mod native;
 mod preferences;
 mod proxy;

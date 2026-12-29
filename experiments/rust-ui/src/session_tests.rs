@@ -326,3 +326,28 @@ fn refused_connect_and_disconnect_do_not_change_proxy() {
     );
     assert_eq!(c.proxy.writes, 1);
 }
+
+#[test]
+fn external_proxy_changes_are_observed_with_unchanged_service_and_without_rewriting_wininet() {
+    let (_temp, mut c, id) = client(Mode::Proxy);
+    c.connect(&id).unwrap();
+    let local = c.proxy.value.clone();
+    let writes = c.proxy.writes;
+    assert!(!c.proxy_missing());
+    c.proxy.value.proxy_enable = false;
+    c.sync().unwrap();
+    assert!(c.running() && c.proxy_missing());
+    c.proxy.value = local.clone();
+    c.sync().unwrap();
+    assert!(!c.proxy_missing());
+    c.proxy.value.proxy_server = Some("other.example:80".into());
+    c.sync().unwrap();
+    assert!(c.proxy_missing());
+    c.disconnect().unwrap();
+    assert_eq!(c.proxy.writes, writes);
+    assert_eq!(
+        c.proxy.value.proxy_server.as_deref(),
+        Some("other.example:80")
+    );
+    assert!(c.expected_proxy.is_none());
+}

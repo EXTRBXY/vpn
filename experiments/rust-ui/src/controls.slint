@@ -15,6 +15,7 @@ export global Colors {
     out property <color> active: dark ? #203c3a : #dbe4ff;
     out property <color> blue: dark ? #b7efe8 : #2850c9;
     out property <color> green: blue;
+    out property <color> sent: dark ? #acbaff : #007265;
     out property <color> on-accent: dark ? #122827 : #ffffff;
     out property <color> warning: dark ? #f5b676 : #a74916;
     out property <color> outline: dark ? #607477 : #747f7d;
@@ -35,14 +36,14 @@ export global Measure {
 }
 
 export component Caption inherits Text {
-    font-size:12px;
+    font-size:13px;
     color:Colors.secondary;
     vertical-alignment:center;
     overflow:elide;
 }
 export component Code inherits Caption {
     font-family:"DM Mono";
-    font-size:11px;
+    font-size:12px;
 }
 export component SectionTitle inherits HorizontalLayout {
     in property <string> title;
@@ -149,18 +150,18 @@ export component Action inherits Rectangle {
 export component Brand inherits HorizontalLayout {
     in property <bool> expanded;
     spacing:8px;
-    Rectangle {
-        width:28px;height:28px;
-        Path {
-            width:28px;height:28px;viewbox-width:30;viewbox-height:30;
-            stroke:Colors.blue;stroke-width:1.55px;
-            commands:"M3 26 L3 7 L8 7 L8 26 M22 26 L22 7 L27 7 L27 26 M1 21 L29 21 M8 8 L15 17 L22 8 M15 17 L15 21";
-        }
+    Image {
+        source: @image-url("../assets/nothing.png");
+        width: root.expanded ? 34px : 30px;
+        height: self.width;
+        image-fit: contain;
     }
     Text {
-        text:root.expanded?"СЕТЕВОЙ КЛИЕНТ":"СЕТЬ";
-        color:Colors.text;font-size:root.expanded?19px:16px;font-weight:700;
-        vertical-alignment:center;
+        text: "nothing";
+        color: Colors.text;
+        font-size: root.expanded ? 24px : 20px;
+        font-weight: 700;
+        vertical-alignment: center;
     }
 }
 

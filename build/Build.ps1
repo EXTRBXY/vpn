@@ -10,7 +10,9 @@ param(
     [string]$RuntimeAssetsDirectory,
     [string]$InnoCompilerPath,
     [ValidateSet('DotNet', 'Rust')]
-    [string]$Implementation = 'DotNet'
+    [string]$Implementation = 'DotNet',
+    [ValidateSet('Msvc', 'NativeGnu')]
+    [string]$RustToolchain = 'Msvc'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,6 +32,12 @@ $script:RustManifest = Join-Path $script:RepoRoot 'experiments\Cargo.toml'
 $script:RustTargetDirectory = Join-Path $script:RepoRoot 'experiments\target'
 $script:RustTriple = 'x86_64-pc-windows-msvc'
 $script:RustBinaryDirectory = Join-Path $script:RustTargetDirectory "$script:RustTriple\$($Configuration.ToLowerInvariant())"
+if ($Implementation -eq 'Rust' -and $RustToolchain -eq 'NativeGnu') {
+    if ((& rustc -vV) -notcontains 'host: x86_64-pc-windows-gnu') {
+        throw 'Для NativeGnu нужен Rust x86_64-pc-windows-gnu.'
+    }
+    $script:RustBinaryDirectory = Join-Path $script:RustTargetDirectory $Configuration.ToLowerInvariant()
+}
 $script:PublishDirectory = Join-Path $script:Artifacts "publish\$Runtime"
 $script:TestResultsDirectory = Join-Path $script:Artifacts 'test-results'
 $script:InstallerOutputDirectory = Join-Path $script:Artifacts 'installer'
@@ -48,7 +56,9 @@ function Invoke-Rust {
     $previousVersion = [Environment]::GetEnvironmentVariable('NOTHINGVPN_BUILD_VERSION', 'Process')
     try {
         $env:NOTHINGVPN_BUILD_VERSION = Get-ProductVersion
-        $common = @('--manifest-path', $script:RustManifest, '--locked', '--target', $script:RustTriple)
+        $common = @('--manifest-path', $script:RustManifest, '--locked')
+        if ($RustToolchain -eq 'Msvc') { $common += @('--target', $script:RustTriple) }
+        elseif ($Arguments[0] -eq 'fetch') { $common += @('--target', 'x86_64-pc-windows-gnu') }
         if ($Arguments[0] -ne 'fetch') {
             $common += @('--target-dir', $script:RustTargetDirectory)
             if ($Configuration -eq 'Release') { $common += '--release' }
@@ -214,7 +224,7 @@ function Invoke-Publish {
 function Assert-RustPublishMetadata {
     foreach ($name in @('NothingVpn.Desktop.Wpf.exe', 'NothingVpn.Service.exe')) {
         $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $script:PublishDirectory $name))
-        if ($info.ProductVersion -cne (Get-ProductVersion) -or $info.OriginalFilename -cne $name -or $info.ProductName -cne 'Nothing VPN') {
+        if ($info.ProductVersion -cne (Get-ProductVersion) -or $info.OriginalFilename -cne $name -or $info.ProductName -cne 'nothing') {
             throw "Incorrect Rust PE metadata: $name, ProductVersion=$($info.ProductVersion), OriginalFilename=$($info.OriginalFilename)"
         }
     }
@@ -259,7 +269,9 @@ function Invoke-Installer {
     New-Item -ItemType Directory -Path $script:InstallerOutputDirectory -Force | Out-Null
     $compiler = Resolve-InnoCompiler
     $effectiveVersion = Get-ProductVersion
-    & $compiler `
+    $defines = @()
+    if ($Implementation -eq 'Rust') { $defines += '/DRustClient' }
+    & $compiler @defines `
         "/DMyAppVersion=$effectiveVersion" `
         "/DMyAppURL=$RepositoryUrl" `
         "/DPublishDir=$script:PublishDirectory" `

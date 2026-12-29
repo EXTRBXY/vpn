@@ -17,6 +17,7 @@ pub struct Connection<E, P> {
     proxy: P,
     pub status: Option<EngineStatus>,
     pending_cleanup: bool,
+    expected_proxy: Option<String>,
     pub available: bool,
 }
 
@@ -31,6 +32,7 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
             proxy,
             status: None,
             pending_cleanup: true,
+            expected_proxy: None,
             available: false,
         }
     }
@@ -40,7 +42,7 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
 
     // При подхвате сессии после сбоя работающий mixed-inbound ещё не означает,
     // что WinINET настроен на этот адрес.
-    pub fn proxy_missing(&self) -> bool {
+    pub fn proxy_missing(&mut self) -> bool {
         if !self
             .status
             .as_ref()
@@ -48,14 +50,17 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
         {
             return false;
         }
-        let Ok(settings) = self.store.load_settings() else {
-            return true;
-        };
-        let local = format!("127.0.0.1:{}", settings.value.local_mixed_port);
+        // При подхвате читаем порт один раз. До остановки смена порта запрещена хранилищем.
+        if self.expected_proxy.is_none() {
+            let Ok(settings) = self.store.load_settings() else {
+                return true;
+            };
+            self.expected_proxy = Some(format!("127.0.0.1:{}", settings.value.local_mixed_port));
+        }
         !self
             .proxy
             .read()
-            .is_ok_and(|p| p.proxy_enable && p.proxy_server.as_deref() == Some(&local))
+            .is_ok_and(|p| p.proxy_enable && p.proxy_server == self.expected_proxy)
     }
 
     fn restore(&mut self) -> Result<()> {
@@ -80,6 +85,15 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
     }
 
     fn observe(&mut self, status: EngineStatus) -> Result<()> {
+        if !status.is_running
+            || status.mode != Mode::Proxy
+            || self
+                .status
+                .as_ref()
+                .is_none_or(|old| !old.same_connection(&status))
+        {
+            self.expected_proxy = None;
+        }
         if status.is_running {
             self.pending_cleanup = true;
         }
@@ -189,9 +203,10 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
             };
             self.store.begin_session(id, previous)?;
             if mode == Mode::Proxy {
+                self.expected_proxy = Some(format!("127.0.0.1:{}", s.local_mixed_port));
                 self.proxy.apply(&ProxySnapshot {
                     proxy_enable: true,
-                    proxy_server: Some(format!("127.0.0.1:{}", s.local_mixed_port)),
+                    proxy_server: self.expected_proxy.clone(),
                     proxy_override: Some(s.proxy_override.clone()),
                 })?;
             }

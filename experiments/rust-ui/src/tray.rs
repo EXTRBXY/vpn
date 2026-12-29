@@ -1,4 +1,7 @@
-use crate::Preview;
+use crate::{
+    Preview,
+    mark::{self, State},
+};
 use slint::ComponentHandle;
 use tray_icon::{
     Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
@@ -8,31 +11,12 @@ use tray_icon::{
 pub fn show(ui: &Preview) {
     let _ = ui.show();
     ui.window().set_minimized(false);
+    ui.set_in_tray(false);
+    ui.invoke_refresh_traffic();
 }
 
-// Миниатюра озера и солнца. Светлый контур остаётся видимым на тёмной панели.
-fn icon(online: bool) -> Result<Icon, tray_icon::BadIcon> {
-    let mut pixels = Vec::with_capacity(32 * 32 * 4);
-    for y in 0i32..32 {
-        for x in 0i32..32 {
-            let d = (2 * x - 31).pow(2) + (2 * y - 31).pow(2);
-            let color = if d > 980 {
-                [0, 0, 0, 0]
-            } else if d > 820 {
-                [216, 231, 228, 255]
-            } else if (x - 16).pow(2) + (y - 12).pow(2) < 39 {
-                [255, 229, 173, 255]
-            } else if y >= 18 && y < 21 || y == 24 && (10..22).contains(&x) {
-                [211, 238, 232, 255]
-            } else if online {
-                [31, 132, 110, 255]
-            } else {
-                [68, 86, 110, 255]
-            };
-            pixels.extend(color);
-        }
-    }
-    Icon::from_rgba(pixels, 32, 32)
+fn icon(state: State) -> Result<Icon, tray_icon::BadIcon> {
+    Icon::from_rgba(mark::rgba(32, state), 32, 32)
 }
 
 pub fn action(ui: &Preview, id: &str) {
@@ -50,7 +34,7 @@ pub fn action(ui: &Preview, id: &str) {
 }
 
 pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
-    let open = MenuItem::with_id("open", "Открыть Nothing VPN", true, None);
+    let open = MenuItem::with_id("open", "Открыть nothing", true, None);
     let power = MenuItem::with_id("power", "Подключить", false, None);
     let exit = MenuItem::with_id("quit", "Выйти", true, None);
     let updates = MenuItem::with_id("updates", "Обновления", true, None);
@@ -64,8 +48,8 @@ pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
-        .with_icon(icon(false)?)
-        .with_tooltip("Nothing VPN")
+        .with_icon(icon(State::Offline)?)
+        .with_tooltip("nothing")
         .build()?;
     let target = ui.as_weak();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
@@ -85,15 +69,22 @@ pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
         }
     }));
     let target = ui.as_weak();
-    let last = std::cell::Cell::new(false);
+    let last = std::cell::Cell::new(State::Offline);
     ui.on_update_tray(move || {
         let Some(ui) = target.upgrade() else { return };
         let running = ui.get_connected();
-        let online = running && !ui.get_uncertain() && !ui.get_proxy_missing();
-        if last.replace(online) != online {
-            if let Ok(image) = icon(online) {
-                let _ = tray.set_icon(Some(image));
-            }
+        let state = if ui.get_uncertain() || ui.get_proxy_missing() {
+            State::Warning
+        } else if running {
+            State::Online
+        } else {
+            State::Offline
+        };
+        if state != last.get()
+            && let Ok(image) = icon(state)
+            && tray.set_icon(Some(image)).is_ok()
+        {
+            last.set(state);
         }
         let status = if ui.get_quitting() {
             "Завершение…"
@@ -119,7 +110,7 @@ pub fn attach(ui: &Preview) -> Result<(), Box<dyn std::error::Error>> {
         } else {
             ""
         };
-        let _ = tray.set_tooltip(Some(format!("Nothing VPN · {status}{suffix}")));
+        let _ = tray.set_tooltip(Some(format!("nothing · {status}{suffix}")));
         power.set_text(if running {
             "Отключить"
         } else {
