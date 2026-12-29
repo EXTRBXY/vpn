@@ -8,7 +8,7 @@
 
 ## Состав
 
-Rust проверяется [отдельно](../experiments/rust-ui/README.md). Общий набор
+Rust проверяется [отдельно](../experiments/rust-ui/README.md). `halt_stops_proxy_session_and_restores_wininet` проверяет аварийную остановку сессии прокси и возврат WinINET без настоящего падения процесса. Общий набор
 `Golden/service-status-v5.json` используется в `ServiceProtocolTests` и `nothing-vpn-protocol`.
 Тест обработки запроса в Rust работает с потоком в памяти, а проверка отказа до записи —
 с отдельным тестовым каналом в Windows. Они не требуют установки службы.

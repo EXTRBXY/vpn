@@ -226,6 +226,20 @@ impl<E: Engine, P: Proxy> Connection<E, P> {
         Ok(())
     }
 
+    // Паника не должна оставлять mixed-прокси и сессию службы: останавливаем VPN
+    // и возвращаем WinINET, даже если обычное отключение не подтвердилось.
+    pub fn halt(&mut self) {
+        let _ = self.disconnect();
+        if !self.running()
+            && self
+                .store
+                .load_settings()
+                .is_ok_and(|s| s.value.proxy_was_enabled_by_us)
+        {
+            let _ = self.restore();
+        }
+    }
+
     pub fn disconnect(&mut self) -> Result<()> {
         if let Err(error) = self.sync() {
             // Отсутствие установленной службы не блокирует обычный выход.

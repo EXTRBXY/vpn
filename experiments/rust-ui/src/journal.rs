@@ -87,6 +87,31 @@ pub fn event(source: &'static str, level: usize, text: &str) {
     record(None, source, level, text);
 }
 
+// Вызов из обработчика паники: блокировки только через try, без повторной паники.
+pub fn best_effort(source: &'static str, level: usize, text: &str) {
+    let time = DateTime::<Utc>::from(SystemTime::now());
+    let safe = redact(text);
+    let level = level.min(LEVELS.len() - 1);
+    let line = format!(
+        "{}  {}  {source}  {:.2048}",
+        time.format("%H:%M:%S"),
+        LEVELS[level],
+        safe
+    );
+    if let Ok(mut log) = LOG.try_lock() {
+        log.push(Line {
+            level,
+            text: line,
+            remote: false,
+        });
+    }
+    if let Ok(archive) = ARCHIVE.try_read()
+        && let Some(archive) = archive.as_ref()
+    {
+        archive.append(time, LEVELS[level], source, &safe);
+    }
+}
+
 fn record(
     timestamp: Option<DateTime<chrono::FixedOffset>>,
     source: &str,

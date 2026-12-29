@@ -307,6 +307,33 @@ fn missing_targets_or_invalid_rules_fail_before_connect() {
 }
 
 #[test]
+fn halt_stops_proxy_session_and_restores_wininet() {
+    let (_temp, mut c, id) = client(Mode::Proxy);
+    c.connect(&id).unwrap();
+    assert!(
+        c.running()
+            && c.store
+                .load_settings()
+                .unwrap()
+                .value
+                .proxy_was_enabled_by_us
+    );
+    c.halt();
+    assert!(!c.running());
+    assert!(
+        !c.store
+            .load_settings()
+            .unwrap()
+            .value
+            .proxy_was_enabled_by_us
+    );
+    assert_eq!(
+        c.proxy.value.proxy_server.as_deref(),
+        Some("corp.example:8080")
+    );
+}
+
+#[test]
 fn refused_connect_and_disconnect_do_not_change_proxy() {
     let (_temp, mut c, id) = client(Mode::Proxy);
     c.engine.refused = true;

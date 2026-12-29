@@ -11,11 +11,69 @@ use nothing_vpn_storage::{Error, Store};
 use slint::ComponentHandle;
 use std::{
     sync::{
-        Arc,
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
     },
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
+
+static EMERGENCY_STORE: OnceLock<Arc<Store>> = OnceLock::new();
+static EMERGENCY_STARTED: AtomicBool = AtomicBool::new(false);
+const EMERGENCY_STOP: Duration = Duration::from_secs(5);
+
+fn halt_live(store: &Arc<Store>) {
+    let Ok(engine) = PipeEngine::new() else {
+        return;
+    };
+    Connection::new(store.clone(), engine, WinInet).halt();
+}
+
+fn arm_emergency_stop(store: Arc<Store>) {
+    let _ = EMERGENCY_STORE.set(store);
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        crate::journal::best_effort(
+            "app",
+            5,
+            &format!("Критическая ошибка, приложение будет закрыто. {info}"),
+        );
+        if !EMERGENCY_STARTED.swap(true, Ordering::AcqRel)
+            && let Some(store) = EMERGENCY_STORE.get().cloned()
+        {
+            let done = Arc::new(AtomicBool::new(false));
+            let flag = done.clone();
+            let spawned = thread::Builder::new()
+                .name("vpn-emergency-stop".into())
+                .spawn({
+                    let store = store.clone();
+                    move || {
+                        halt_live(&store);
+                        flag.store(true, Ordering::Release);
+                    }
+                })
+                .is_ok();
+            if spawned {
+                let started = Instant::now();
+                while !done.load(Ordering::Acquire) && started.elapsed() < EMERGENCY_STOP {
+                    thread::sleep(Duration::from_millis(20));
+                }
+            } else {
+                halt_live(&store);
+                done.store(true, Ordering::Release);
+            }
+            if !done.load(Ordering::Acquire) {
+                crate::journal::best_effort(
+                    "app",
+                    3,
+                    "VPN не успел остановиться до закрытия приложения.",
+                );
+            }
+        }
+        previous(info);
+    }));
+}
 
 enum Action {
     Check,
@@ -35,6 +93,7 @@ pub fn smoke(ui: &Preview, store: Arc<Store>, launches: Receiver<Startup>) {
 }
 
 pub fn start(ui: &Preview, store: Arc<Store>, launches: Receiver<Startup>) {
+    arm_emergency_stop(store.clone());
     let Ok(engine) = PipeEngine::new() else {
         return failed(ui);
     };
