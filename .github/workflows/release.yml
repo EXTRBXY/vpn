@@ -1,4 +1,4 @@
-# Сборка NothingVpnSetup.exe и публикация в GitHub Releases при push тега v* (например v0.6.8).
+# Сборка Rust-клиента и службы в NothingVpnSetup.exe и публикация в GitHub Releases при push тега v*.
 # Версия продукта — Directory.Build.props; тег обязан ей совпадать (см. DEVELOPMENT.md, «Версия и релиз»).
 name: Release
 
@@ -58,6 +58,12 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Setup Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal
+          rustup override set 1.101.0-x86_64-pc-windows-msvc
+
       - name: Скачать и проверить движки и Wintun
         shell: pwsh
         run: ./build/GetRuntimeAssets.ps1 -Destination "$env:RUNTIME_ASSETS_REL"
@@ -65,29 +71,30 @@ jobs:
       - name: Установить Inno Setup
         run: choco install innosetup --version=${{ env.INNO_SETUP_VERSION }} -y --no-progress
 
-      - name: Тесты, publish и установщик
+      - name: Тесты .NET, затем клиент и служба Rust
         shell: pwsh
         working-directory: ${{ github.workspace }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:APP_VERSION)) { throw "APP_VERSION is empty" }
           $repoUrl = "https://github.com/${{ github.repository }}"
           .\build\Build.ps1 -Target Test
-          .\build\Build.ps1 -Target Publish `
+          .\build\Build.ps1 -Target Test -Implementation Rust
+          .\build\Build.ps1 -Target Publish -Implementation Rust `
             -Version $env:APP_VERSION `
             -RuntimeAssetsDirectory $env:RUNTIME_ASSETS_REL
-          .\build\Build.ps1 -Target Installer `
+          .\build\Build.ps1 -Target Installer -Implementation Rust `
             -Version $env:APP_VERSION `
             -RepositoryUrl $repoUrl
           # Клиент и служба NothingVpn входят в один установщик и должны быть одной версии.
           foreach ($name in @('NothingVpn.Desktop.Wpf.exe', 'NothingVpn.Service.exe')) {
-            $exe = Join-Path $env:GITHUB_WORKSPACE "artifacts\publish\win-x64\$name"
+            $exe = Join-Path $env:GITHUB_WORKSPACE "artifacts\rust-preview\publish\win-x64\$name"
             $pv = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
-            if ($pv -notlike "$($env:APP_VERSION)*") {
+            if ($pv -ne $env:APP_VERSION) {
               throw "Версия в PE $name не совпадает с APP_VERSION: '$pv' vs '$($env:APP_VERSION)'"
             }
           }
-          "INSTALLER_PATH=$(Join-Path $env:GITHUB_WORKSPACE 'artifacts\installer\NothingVpnSetup.exe')" >> $env:GITHUB_ENV
-          "INSTALLER_CHECKSUM_PATH=$(Join-Path $env:GITHUB_WORKSPACE 'artifacts\installer\NothingVpnSetup.exe.sha256')" >> $env:GITHUB_ENV
+          "INSTALLER_PATH=$(Join-Path $env:GITHUB_WORKSPACE 'artifacts\rust-preview\installer\NothingVpnSetup.exe')" >> $env:GITHUB_ENV
+          "INSTALLER_CHECKSUM_PATH=$(Join-Path $env:GITHUB_WORKSPACE 'artifacts\rust-preview\installer\NothingVpnSetup.exe.sha256')" >> $env:GITHUB_ENV
 
       - name: Загрузить артефакт (workflow_dispatch)
         if: github.event_name == 'workflow_dispatch'

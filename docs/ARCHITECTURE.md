@@ -69,7 +69,7 @@ SOCKS, материализует план, проверяет конфиги и
 | `NothingVpn.Presentation` | `net10.0` | UI-независимые контроллеры экранов (`*Controller`) и снимки состояния для любого фронтенда. |
 | `NothingVpn.Infrastructure` | `net10.0-windows` | Реализации портов: sing-box (генератор + раннер), DPAPI-хранилище, WinINET, GitHub-обновления, поиск приложений. Содержит composition root `ApplicationServicesFactory`. |
 | `NothingVpn.Desktop.Wpf` | `net10.0-windows` | Упаковываемый клиент: окна, view model'и, трей, single-instance, тема, обработка исключений. UI-композиция — `Composition/DesktopCompositionRoot`. |
-| `NothingVpn.Service` | `net10.0-windows` | Служба Windows, хост ядра и канала `NothingVpn.Service`. Установщик регистрирует эту службу .NET. Будущая [служба Rust](RUST-MIGRATION.md) пока существует как библиотека. |
+| `NothingVpn.Service` | `net10.0-windows` | Служба Windows .NET, хост ядра и канала `NothingVpn.Service`. Официальный установщик регистрирует [службу Rust](RUST-MIGRATION.md) под тем же именем. |
 | `tests/NothingVpn.Application.Tests` | `net10.0-windows` | Единственный тестовый проект; покрывает все слои, включая WPF. |
 
 ### Направление зависимостей
