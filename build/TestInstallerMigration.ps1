@@ -36,7 +36,7 @@ function Assert-UserState {
 }
 
 function Assert-DesktopIdentity {
-    param([bool]$IsRust)
+    param([bool]$IsRust, [string]$PreservedLink = '')
     $brand, $old = if ($IsRust) { 'nothing', 'Nothing VPN' } else { 'Nothing VPN', 'nothing' }
     $programs = [Environment]::GetFolderPath('CommonPrograms')
     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
@@ -54,7 +54,7 @@ function Assert-DesktopIdentity {
         throw "Wrong uninstall shortcut or target: $uninstallLink"
     }
     foreach ($link in @((Join-Path $programs "$old\$old.lnk"), (Join-Path $desktop "$old.lnk"), (Join-Path $programs "$old\Uninstall $old.lnk"))) {
-        if (Test-Path -LiteralPath $link) { throw "Duplicate shortcut: $link" }
+        if ($link -ne $PreservedLink -and (Test-Path -LiteralPath $link)) { throw "Duplicate shortcut: $link" }
     }
     $command = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name NothingVpn
     if ($command -ne ('"' + $client + '"')) { throw 'Incorrect autorun command' }
@@ -65,7 +65,7 @@ function Assert-DesktopIdentity {
 }
 
 function Install-And-Check {
-    param([string]$Artifacts, [string]$Label)
+    param([string]$Artifacts, [string]$Label, [string]$PreservedLink = '')
     $setup = Join-Path $Artifacts 'installer\NothingVpnSetup.exe'
     $expectedHash = ((Get-Content -LiteralPath ($setup + '.sha256') -Raw) -split '\s+')[0]
     if ((Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $expectedHash) { throw "Bad installer checksum for $Label" }
@@ -93,7 +93,7 @@ function Install-And-Check {
     if ($LASTEXITCODE -ne 0) { throw "WPF IPC failure ($Label)" }
     cargo run --manifest-path (Join-Path $root 'experiments/Cargo.toml') --release --locked --target x86_64-pc-windows-msvc -p nothing-vpn-service --example service_status
     if ($LASTEXITCODE -ne 0) { throw "Rust IPC failure ($Label)" }
-    Assert-DesktopIdentity -IsRust ($Artifacts -eq $rust)
+    Assert-DesktopIdentity -IsRust ($Artifacts -eq $rust) -PreservedLink $PreservedLink
     Assert-UserState
     Write-Host "$Label installed: stable SCM identity, expected binaries, IPC, user marker and WinINET verified."
 }
@@ -111,8 +111,21 @@ try {
     Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination (Join-Path $desktop 'Nothing VPN.lnk')
     $customLink = Join-Path $oldGroup 'Custom.lnk'
     Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination $customLink
-    Install-And-Check $rust 'rust-repair'
+    # An old-looking shortcut with extra arguments belongs to the user, not the installer.
+    $modifiedDesktop = Join-Path $desktop 'Nothing VPN.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($modifiedDesktop)
+    $shortcut.Arguments = '--start'
+    $shortcut.Save()
+    $originalHash = (Get-FileHash -LiteralPath $modifiedDesktop).Hash
+    Install-And-Check $rust 'rust-repair' -PreservedLink $modifiedDesktop
     if (-not (Test-Path -LiteralPath $customLink)) { throw 'Removed a custom shortcut' }
+    if (-not (Test-Path -LiteralPath $modifiedDesktop) -or
+        (Get-FileHash -LiteralPath $modifiedDesktop).Hash -cne $originalHash) {
+        throw 'Modified a user-owned shortcut'
+    }
+    # The fixture occupies the standard .NET shortcut location; remove it only on this disposable runner.
+    Remove-Item -LiteralPath $modifiedDesktop
     Install-And-Check $dotnet 'dotnet-rollback'
     $uninstaller = Join-Path $installed 'unins000.exe'
     $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$(Join-Path $logs 'uninstall.log')`"") -PassThru -Wait

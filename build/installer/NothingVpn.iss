@@ -367,11 +367,12 @@ end;
 { ---------- Установка ---------- }
 
 var
-  MigrateShortcuts: Boolean;
+  OldClientHash, OldUninstallHash, OldDesktopHash: String;
 
-function HasExistingInstallation(): Boolean;
+function HasExistingInstallation(var Uninstaller: String): Boolean;
 var
-  Key, IconGroup, InstallPath: String;
+  Key, IconGroup, InstallPath, Command, Name: String;
+  Quote, I: Integer;
 begin
   Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2D610D2-2A69-4D7A-9B06-6C0B4E5F5C87}_is1';
   { DisplayName локализован. Повторная установка тоже должна убрать оставшиеся дубликаты. }
@@ -379,6 +380,27 @@ begin
     and (CompareText(InstallPath, ExpandConstant('{app}')) = 0)
     and RegQueryStringValue(HKLM, Key, 'Inno Setup: Icon Group', IconGroup)
     and ((CompareText(IconGroup, '{#PreviousName}') = 0) or (CompareText(IconGroup, '{#MyAppName}') = 0));
+
+  { В ssInstall {uninstallexe} ещё не вычислен. Берём старый путь из проверенной записи Inno,
+    не из самого ярлыка, и принимаем только uninsNNN.exe непосредственно в каталоге продукта. }
+  Uninstaller := '';
+  if not Result then
+    Exit;
+  if not RegQueryStringValue(HKLM, Key, 'UninstallString', Command) then
+    Exit;
+  Quote := Pos('"', Copy(Command, 2, Length(Command)));
+  if (Length(Command) < 3) or (Copy(Command, 1, 1) <> '"') or (Quote <= 1) then
+    Exit;
+  Command := Copy(Command, 2, Quote - 1);
+  if CompareText(RemoveBackslashUnlessRoot(ExtractFileDir(Command)), InstallPath) <> 0 then
+    Exit;
+  Name := Lowercase(ExtractFileName(Command));
+  if (Length(Name) <> 12) or (Copy(Name, 1, 5) <> 'unins') or (Copy(Name, 9, 4) <> '.exe') then
+    Exit;
+  for I := 6 to 8 do
+    if (Name[I] < '0') or (Name[I] > '9') then
+      Exit;
+  Uninstaller := AddBackslash(InstallPath) + ExtractFileName(Command);
 end;
 
 function IsReparsePoint(const Path: String): Boolean;
@@ -393,13 +415,13 @@ begin
   end;
 end;
 
-function RemoveOldShortcut(const Path, ExpectedTarget: String): Boolean;
+function OwnedShortcutHash(const Path, ExpectedTarget: String): String;
 var
   Shell, Shortcut: Variant;
   Target, Args: String;
 begin
-  Result := False;
-  if not FileExists(Path) or IsReparsePoint(Path) then
+  Result := '';
+  if (ExpectedTarget = '') or not FileExists(Path) or IsReparsePoint(Path) then
     Exit;
   try
     Shell := CreateOleObject('WScript.Shell');
@@ -408,31 +430,77 @@ begin
     Args := Shortcut.Arguments;
     if (CompareText(Target, ExpectedTarget) = 0) and (Args = '') then
     begin
-      Result := DeleteFile(Path);
-      if not Result then
-        Log('Could not delete old shortcut: ' + Path);
-    end;
+      Result := GetSHA256OfFile(Path);
+      Log('Recognized old shortcut: ' + Path);
+    end
+    else if CompareText(Target, ExpectedTarget) <> 0 then
+      Log('Preserving shortcut with different target: ' + Path)
+    else
+      Log('Preserving shortcut with additional arguments: ' + Path);
   except
-    Log('Could not check old shortcut: ' + Path + ' ' + GetExceptionMessage());
+    Log('Could not inspect old shortcut: ' + Path + ' ' + GetExceptionMessage());
+  end;
+end;
+
+procedure CaptureOldShortcuts();
+var
+  Group, Client, Uninstaller: String;
+begin
+  OldClientHash := '';
+  OldUninstallHash := '';
+  OldDesktopHash := '';
+  if not HasExistingInstallation(Uninstaller) then
+    Exit;
+  Group := ExpandConstant('{commonprograms}\{#PreviousName}');
+  Client := ExpandConstant('{app}\{#MyAppExeName}');
+  { Читаем TargetPath до замены клиента и деинсталлятора. После замены ShellLink может
+    разрешить ссылку на перемещённый/старый файл, хотя сам .lnk не изменился. }
+  if DirExists(Group) and not IsReparsePoint(Group) then
+  begin
+    OldClientHash := OwnedShortcutHash(Group + '\{#PreviousName}.lnk', Client);
+    OldUninstallHash := OwnedShortcutHash(Group + '\Uninstall {#PreviousName}.lnk', Uninstaller);
+  end;
+  OldDesktopHash := OwnedShortcutHash(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), Client);
+end;
+
+function RemoveOldShortcut(const Path, Hash: String): Boolean;
+begin
+  Result := False;
+  if (Hash = '') or not FileExists(Path) or IsReparsePoint(Path) then
+    Exit;
+  try
+    { После успешной установки удаляем только тот файл, который уже проверили.
+      Если пользователь заменил ярлык во время установки, его не трогаем. }
+    if CompareText(GetSHA256OfFile(Path), Hash) = 0 then
+    begin
+      Result := DeleteFile(Path);
+      if Result then
+        Log('Removed old shortcut: ' + Path)
+      else
+        Log('Could not delete old shortcut: ' + Path);
+    end
+    else
+      Log('Preserving modified shortcut: ' + Path);
+  except
+    Log('Could not remove old shortcut: ' + Path + ' ' + GetExceptionMessage());
   end;
 end;
 
 procedure RemoveOldShortcuts();
 var
-  Group, Client: String;
+  Group: String;
   Removed: Boolean;
 begin
   Group := ExpandConstant('{commonprograms}\{#PreviousName}');
-  Client := ExpandConstant('{app}\{#MyAppExeName}');
   if DirExists(Group) and not IsReparsePoint(Group) then
   begin
-    Removed := RemoveOldShortcut(Group + '\{#PreviousName}.lnk', Client);
-    if RemoveOldShortcut(Group + '\Uninstall {#PreviousName}.lnk', ExpandConstant('{uninstallexe}')) then
+    Removed := RemoveOldShortcut(Group + '\{#PreviousName}.lnk', OldClientHash);
+    if RemoveOldShortcut(Group + '\Uninstall {#PreviousName}.lnk', OldUninstallHash) then
       Removed := True;
     if Removed then
       RemoveDir(Group);  { Только пустая папка. }
   end;
-  RemoveOldShortcut(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), Client);
+  RemoveOldShortcut(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), OldDesktopHash);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -466,14 +534,13 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  { Проверяем запись до её замены, удаляем дубликаты после создания новых ярлыков. }
+  { Проверяем запись и неизменённые цели до замены файлов. }
   if CurStep = ssInstall then
-    MigrateShortcuts := HasExistingInstallation();
+    CaptureOldShortcuts();
   if CurStep <> ssPostInstall then
     Exit;
 
-  if MigrateShortcuts then
-    RemoveOldShortcuts();
+  RemoveOldShortcuts();
 
   if not RegisterNothingVpnService() then
     SuppressibleMsgBox('Не удалось зарегистрировать службу {#MyAppName}. Подключение будет недоступно; ' +
