@@ -381,7 +381,7 @@ begin
     and RegQueryStringValue(HKLM, Key, 'Inno Setup: Icon Group', IconGroup)
     and ((CompareText(IconGroup, '{#PreviousName}') = 0) or (CompareText(IconGroup, '{#MyAppName}') = 0));
 
-  { В ssInstall {uninstallexe} ещё не вычислен. Берём старый путь из проверенной записи Inno,
+  { На этапе ssInstall константа uninstallexe ещё не вычислена. Берём старый путь из проверенной записи Inno,
     не из самого ярлыка, и принимаем только uninsNNN.exe непосредственно в каталоге продукта. }
   Uninstaller := '';
   if not Result then
