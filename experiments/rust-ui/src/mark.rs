@@ -2,6 +2,7 @@
 //! В трее форма пролёта кодирует состояние независимо от цвета.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum State {
+    #[allow(dead_code)] // Используется генератором ICO, не бинарником трея.
     App,
     Offline,
     Online,

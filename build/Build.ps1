@@ -224,8 +224,8 @@ function Invoke-Publish {
 function Assert-RustPublishMetadata {
     foreach ($name in @('NothingVpn.Desktop.Wpf.exe', 'NothingVpn.Service.exe')) {
         $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $script:PublishDirectory $name))
-        if ($info.ProductVersion -cne (Get-ProductVersion) -or $info.OriginalFilename -cne $name -or $info.ProductName -cne 'nothing') {
-            throw "Incorrect Rust PE metadata: $name, ProductVersion=$($info.ProductVersion), OriginalFilename=$($info.OriginalFilename)"
+        if ($info.ProductVersion -cne (Get-ProductVersion) -or $info.OriginalFilename -cne $name -or $info.ProductName -cne 'Connecting Bridge') {
+            throw "Incorrect Rust PE metadata: $name, ProductVersion=$($info.ProductVersion), OriginalFilename=$($info.OriginalFilename), ProductName=$($info.ProductName)"
         }
     }
 }

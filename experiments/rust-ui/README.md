@@ -1,4 +1,4 @@
-# nothing · клиент Rust + Slint
+# Connecting Bridge · клиент Rust + Slint
 
 [Продолжение разработки на другом ПК, результаты тестов и план](../../docs/RUST-MIGRATION.md)
 
