@@ -1,0 +1,159 @@
+name: Rust migration (Windows)
+
+on:
+  push:
+    branches:
+      - codex/rust-migration
+      - codex/bridge-ui
+      - codex/bridge-telemetry
+      - codex/nothing-desktop
+    paths:
+      - 'experiments/**'
+      - 'src/NothingVpn.Application/**'
+      - 'src/NothingVpn.Domain/**'
+      - 'src/NothingVpn.Infrastructure/**'
+      - 'tests/NothingVpn.Application.Tests/Golden/**'
+      - 'Directory.Build.props'
+      - 'build/**'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/rust-migration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+          rustup override set 1.101.0-x86_64-pc-windows-msvc
+          rustc --version
+          cargo --version
+      - name: Formatting
+        run: cargo fmt --manifest-path experiments/Cargo.toml --all --check
+      - name: Clippy
+        run: cargo clippy --manifest-path experiments/Cargo.toml --locked -p nothing-vpn-service -p nothing-vpn-domain -p nothing-vpn-protocol --all-targets -- -D warnings
+      - name: Rust service and Windows API tests
+        run: cargo test --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-service -p nothing-vpn-domain -p nothing-vpn-protocol
+      - name: .NET and Rust configuration parity
+        run: dotnet run --project experiments/rust-service/config-interop/ConfigInterop.csproj -c Release
+      - name: Isolated Windows SCM and IPC smoke
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        env:
+          NOTHINGVPN_CI_HOSTED: ${{ runner.environment }}
+        run: ./experiments/rust-service/host-smoke.ps1
+
+  rust-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal
+          rustup override set 1.101.0-x86_64-pc-windows-msvc
+      - name: Verified runtime assets
+        run: ./build/GetRuntimeAssets.ps1 -Destination artifacts/runtime
+      - name: Real sing-box loopback telemetry smoke
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        run: |
+          $env:NOTHINGVPN_TEST_SINGBOX = (Resolve-Path 'artifacts/runtime/sing-box.exe').Path
+          cargo test --manifest-path experiments/Cargo.toml --release --locked -p nothing-vpn-service real_singbox_traffic_smoke -- --ignored --nocapture
+      - name: Setup Inno Setup
+        run: choco install innosetup --version=6.7.1 -y --no-progress
+      - name: Default .NET build and installer
+        shell: pwsh
+        run: |
+          ./build/Build.ps1 -Target Publish -RuntimeAssetsDirectory artifacts/runtime
+          ./build/Build.ps1 -Target Installer -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: Rust candidate build, tests and installer
+        id: candidate
+        shell: pwsh
+        run: |
+          ./build/Build.ps1 -Target All -Implementation Rust -RuntimeAssetsDirectory artifacts/runtime -RepositoryUrl "https://github.com/${{ github.repository }}"
+      - name: UI regression snapshots
+        shell: pwsh
+        run: |
+          $client = Join-Path $PWD 'artifacts/rust-preview/publish/win-x64/NothingVpn.Desktop.Wpf.exe'
+          $dir = Join-Path $PWD 'artifacts/ui-previews'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          foreach ($case in @('home','home-offline','profiles','profiles-empty','subscriptions','edit','feed','confirm-profile','confirm-sub','settings-index','settings','dns','proxy','tun','tun-apps','tun-app-search','exceptions','rules','xmux','updates','updates-available','diagnostics','segment-hover','profile-hover')) {
+            foreach ($dark in @($false, $true)) {
+              foreach ($size in @("wide","compact","medium")) {
+                $name = $case + $(if ($dark) { '-dark' } else { '-light' }) + ('-' + $size) + '.png'
+                $file = Join-Path $dir $name
+                $sections = @{ 'settings-index'=0; 'settings'=1; 'dns'=2; 'proxy'=3; 'tun'=4; 'tun-apps'=5; 'tun-app-search'=5; 'exceptions'=6; 'rules'=7; 'xmux'=8; 'updates'=9; 'updates-available'=9 }
+                $page = $(if ($sections.ContainsKey($case)) { 'settings' } else { $case })
+                if ($case -in @('home-offline','segment-hover','profile-hover')) { $page = 'home' }
+                if ($case -eq 'profiles-empty') { $page = 'profiles' }
+                if ($case -eq 'confirm-profile') { $page = 'edit' }
+                if ($case -eq 'confirm-sub') { $page = 'feed' }
+                $arguments = @('--snapshot', ('"' + $file + '"'), '--page', $page, '--sample-library')
+                if ($sections.ContainsKey($case)) { $arguments += @('--section', [string]$sections[$case]) }
+                if ($case -eq 'tun-app-search') { $arguments += '--sample-app-search' }
+                if ($case -eq 'home') { $arguments += '--connected' }
+                if ($case -eq 'segment-hover') { $arguments += '--sample-segment-hover' }
+                if ($case -eq 'profile-hover') { $arguments += '--sample-profile-hover' }
+                if ($case -in @('confirm-profile','confirm-sub')) { $arguments += '--sample-confirm' }
+                if ($case -eq 'profiles-empty') { $arguments += '--sample-empty-library' }
+                if ($case -eq 'updates-available') { $arguments += '--sample-available-update' }
+                if ($dark) { $arguments += '--dark' }
+                if ($size -eq 'compact') { $arguments += '--small' }
+                if ($size -eq 'medium') { $arguments += '--medium' }
+                $result = Start-Process -FilePath $client -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+                if ($result.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw "Snapshot failed: $name" }
+              }
+            }
+          }
+      - name: UI preview artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Rust-UI-previews
+          path: artifacts/ui-previews/*.png
+          if-no-files-found: error
+      - name: .NET and Rust encrypted storage and single-instance parity
+        shell: pwsh
+        env:
+          CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+        run: dotnet test tests/NothingVpn.Application.Tests -c Release -p:RustStorageInterop=true -p:RustWindowInterop=true --filter "FullyQualifiedName~RustStorage_Exchanges|FullyQualifiedName~RustWindow_"
+      - name: Isolated upgrade and rollback
+        if: always() && runner.environment == 'github-hosted' && steps.candidate.outcome == 'success'
+        shell: pwsh
+        env:
+          NOTHINGVPN_CI_HOSTED: ${{ runner.environment }}
+        run: ./build/TestInstallerMigration.ps1
+      - name: Installer smoke logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installer-smoke-logs
+          path: artifacts/installer-smoke-logs/
+          if-no-files-found: ignore
+      - name: Rust candidate (no release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: NothingVpnSetup-Rust-candidate
+          path: artifacts/rust-preview/installer/NothingVpnSetup.exe*
+          if-no-files-found: error

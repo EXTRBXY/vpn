@@ -224,7 +224,7 @@ public sealed class UpdateViewModel : INotifyPropertyChanged
 
     private static string GetVersion()
     {
-        var version = Assembly.GetEntryAssembly()?.GetName().Version;
+        var version = typeof(UpdateViewModel).Assembly.GetName().Version;
         return version is null ? "0.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
     }
 

@@ -3,9 +3,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
-using MediaBrush = System.Windows.Media.Brush;
-using MediaColor = System.Windows.Media.Color;
 using NothingVpn.Application.Models;
 using NothingVpn.Application.Ports;
 using NothingVpn.Domain.Models;
@@ -95,6 +92,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void Navigate(Page page)
     {
         if (_activePage == page) return;
+        if (page == Page.Profiles)
+            ProfileManager.EnsureLoaded(SelectedProfile?.Id);
         if (page == Page.Settings)
             Settings.Reload();
         _activePage = page;
@@ -152,19 +151,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanEdit => !_connectionBusy && (_viewState?.CanEditConnection ?? false);
     public bool CanStart => !_connectionBusy && (_viewState?.CanStart ?? false);
     public bool CanStop => !_connectionBusy && (_viewState?.CanStop ?? false);
-    public string StatusText => _viewState?.IsRunning == true ? "VPN подключён" : "VPN отключён";
-    public string StatusDetail => _viewState?.IsRunning == true
-        ? $"{_viewState.ProfileText} · {_viewState.ModeText}"
-        : "Ваш трафик сейчас не проходит через VPN";
-    public string ConnectionActionText => _connectionBusy ? "Подождите…" : _viewState?.IsRunning == true ? "Отключить" : "Подключить";
-    public MediaBrush StatusBrush => _viewState?.IsRunning == true
-        ? new SolidColorBrush(MediaColor.FromRgb(30, 158, 104))
-        : new SolidColorBrush(MediaColor.FromRgb(152, 162, 179));
-    public MediaBrush ActionBrush => _viewState?.IsRunning == true
-        ? new SolidColorBrush(MediaColor.FromRgb(89, 97, 113))
-        : new SolidColorBrush(MediaColor.FromRgb(53, 109, 243));
-    public string ProfileDetail => _viewState?.ProfileText ?? "—";
-    public string ModeDetail => _viewState?.ModeText ?? "—";
+    public bool IsConnected => _viewState?.IsRunning == true;
+    public string StatusText => IsConnected ? "VPN подключён" : "VPN отключён";
+    public string StatusDetail => IsConnected
+        ? $"{_viewState?.ProfileText} · {_viewState?.ModeText}"
+        : Profiles.Count == 0 ? "Добавьте подключение в разделе «Профили»."
+        : SelectedProfile is null ? "Выберите профиль для подключения." : "Трафик идёт без VPN";
+    public string ConnectionActionText => _connectionBusy ? "Подождите…" : IsConnected ? "Отключить" : "Подключить";
     public string DnsDetail => _viewState?.DnsText ?? "—";
     public string RuleSetsDetail => _viewState?.RuleSetsText ?? "—";
     public string? ErrorMessage
@@ -308,8 +301,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var name in new[]
         {
             nameof(CanEdit), nameof(CanStart), nameof(CanStop), nameof(StatusText), nameof(StatusDetail),
-            nameof(ConnectionActionText), nameof(StatusBrush), nameof(ActionBrush), nameof(ProfileDetail),
-            nameof(ModeDetail), nameof(DnsDetail), nameof(RuleSetsDetail),
+            nameof(ConnectionActionText), nameof(IsConnected), nameof(DnsDetail), nameof(RuleSetsDetail),
             nameof(ErrorMessage), nameof(ErrorVisibility)
         }) OnPropertyChanged(name);
         _toggleCommand.RaiseCanExecuteChanged();

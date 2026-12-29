@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
@@ -27,6 +27,12 @@
 
   <ItemGroup>
     <None Include="Golden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\experiments\rust-storage\StorageInteropTests.cs"
+             Condition="'$(RustStorageInterop)' == 'true'" />
+    <Compile Include="..\..\experiments\rust-ui\WindowInteropTests.cs"
+             Condition="'$(RustWindowInterop)' == 'true'" />
+    <Compile Include="..\..\experiments\rust-service\ServiceInteropTests.cs"
+             Condition="'$(RustServiceInterop)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

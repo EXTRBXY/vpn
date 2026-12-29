@@ -1,120 +1,179 @@
 <Window x:Class="NothingVpn.Desktop.Wpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:NothingVpn.Desktop.Wpf"
         Title="Nothing VPN" Width="920" Height="650" MinWidth="760" MinHeight="560"
         WindowStartupLocation="CenterScreen" Icon="Assets/app.ico" Style="{StaticResource AppWindowStyle}">
     <Grid Margin="{StaticResource PagePadding}">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="190" />
-            <ColumnDefinition Width="24" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <TextBlock Text="Проверяем состояние VPN…" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitleTextStyle}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="16">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="Nothing VPN" Margin="0,8,0,32" FontSize="16" FontWeight="SemiBold" />
-                    <ToggleButton Content="Главная" Command="{Binding ShowHomeCommand}" IsChecked="{Binding IsHomeActive, Mode=OneWay}"
-                                  Style="{StaticResource NavigationToggleButtonStyle}" Margin="0,0,0,8" />
-                    <ToggleButton Content="Профили" Command="{Binding ShowProfilesCommand}" IsChecked="{Binding IsProfilesActive, Mode=OneWay}"
-                                  Style="{StaticResource NavigationToggleButtonStyle}" />
-                    <ToggleButton Content="Настройки" Command="{Binding ShowSettingsCommand}" IsChecked="{Binding IsSettingsActive, Mode=OneWay}"
-                                  Style="{StaticResource NavigationToggleButtonStyle}" Margin="{StaticResource LastFieldMargin}" />
-                    <ToggleButton Content="Диагностика" Command="{Binding ShowDiagnosticsCommand}" IsChecked="{Binding IsDiagnosticsActive, Mode=OneWay}"
-                                  Style="{StaticResource NavigationToggleButtonStyle}" Margin="{StaticResource LastFieldMargin}" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <ScrollViewer Grid.Column="2" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto" Visibility="{Binding HomeVisibility}">
-            <StackPanel>
-                <TextBlock Text="Подключение" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Выберите профиль и режим работы" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,24" />
-
-                <Border Style="{StaticResource CardStyle}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="10" Height="10" Fill="{Binding StatusBrush}" Margin="0,1,9,0" />
-                                <TextBlock Text="{Binding StatusText}" FontSize="18" FontWeight="SemiBold" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="19,7,0,0" />
+            <Border Style="{StaticResource CardStyle}" Padding="12,20">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Top">
+                        <StackPanel Orientation="Horizontal" Margin="8,4,0,32">
+                            <Image Source="Assets/app.ico" Width="28" Height="28" Margin="0,0,10,0" />
+                            <TextBlock Text="Nothing VPN" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </StackPanel>
-                        <Button Grid.Column="1" Content="{Binding ConnectionActionText}" Command="{Binding ToggleConnectionCommand}"
-                                MinWidth="142" Margin="16,0,0,0" Background="{Binding ActionBrush}" />
-                    </Grid>
-                </Border>
-
-                <Grid Margin="{StaticResource SectionMargin}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Профиль" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
-                            <ComboBox Margin="{StaticResource LastFieldMargin}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" IsEnabled="{Binding CanEdit}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="2" Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Режим" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
-                            <ComboBox Margin="{StaticResource LastFieldMargin}" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" IsEnabled="{Binding CanEdit}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-
-                <Border Style="{StaticResource CardStyle}" Margin="{StaticResource SectionMargin}">
-                    <StackPanel>
-                        <TextBlock Text="Сведения" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Профиль" Foreground="{DynamicResource MutedBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding ProfileDetail}" TextWrapping="Wrap" />
-                            <TextBlock Grid.Row="1" Text="Режим" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ModeDetail}" Margin="0,12,0,0" />
-                            <TextBlock Grid.Row="2" Text="DNS" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DnsDetail}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                            <TextBlock Grid.Row="3" Text="Правила" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RuleSetsDetail}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                        </Grid>
+                        <ToggleButton Content="Главная" Tag="&#xE80F;" Command="{Binding ShowHomeCommand}"
+                                  IsChecked="{Binding IsHomeActive, Mode=OneWay}" Style="{StaticResource NavigationToggleButtonStyle}" />
+                        <ToggleButton Content="Профили" Tag="&#xE968;" Command="{Binding ShowProfilesCommand}"
+                                  IsChecked="{Binding IsProfilesActive, Mode=OneWay}" Style="{StaticResource NavigationToggleButtonStyle}" />
+                        <ToggleButton Content="Настройки" Tag="&#xE713;" Command="{Binding ShowSettingsCommand}"
+                                  IsChecked="{Binding IsSettingsActive, Mode=OneWay}" Style="{StaticResource NavigationToggleButtonStyle}" />
+                        <ToggleButton Content="Диагностика" Tag="&#xE9D9;" Command="{Binding ShowDiagnosticsCommand}"
+                                  IsChecked="{Binding IsDiagnosticsActive, Mode=OneWay}" Style="{StaticResource NavigationToggleButtonStyle}" />
                     </StackPanel>
-                </Border>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="12,0" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                           Text="{Binding Settings.Updates.CurrentVersion, StringFormat=Версия {0}}" />
+                </DockPanel>
+            </Border>
 
-                <Border Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="{StaticResource ControlCornerRadius}" Padding="16" Margin="{StaticResource SectionMargin}"
-                        Visibility="{Binding ErrorVisibility}">
-                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-        <local:ProfilesView xmlns:local="clr-namespace:NothingVpn.Desktop.Wpf" Grid.Column="2"
-                            DataContext="{Binding ProfileManager}"
-                            Visibility="{Binding DataContext.ProfilesVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
-        <local:SettingsView xmlns:local="clr-namespace:NothingVpn.Desktop.Wpf" Grid.Column="2"
-                            DataContext="{Binding Settings}"
-                            Visibility="{Binding DataContext.SettingsVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
-        <local:DiagnosticsView xmlns:local="clr-namespace:NothingVpn.Desktop.Wpf" Grid.Column="2"
-                               DataContext="{Binding Diagnostics}"
-                               Visibility="{Binding DataContext.DiagnosticsVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Visibility="{Binding HomeVisibility}">
+                <StackPanel>
+                    <TextBlock Text="Подключение" Style="{StaticResource PageTitleTextStyle}" Margin="0,0,0,20" />
+                    <Border CornerRadius="{StaticResource CardCornerRadius}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource OfflinePanelBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource OnlinePanelBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <Viewbox Width="260" Height="138" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                 Margin="0,0,8,0" Opacity="0.62" IsHitTestVisible="False">
+                                <Canvas Width="320" Height="170">
+                                    <Path Stroke="{StaticResource WaveBrush}" StrokeThickness="1.5"
+                                      Data="M0 88 C78 40 99 188 167 86 S248 -10 320 38 M0 91 C78 46 99 182 167 83 S248 -2 320 43 M0 94 C78 52 99 176 167 80 S248 6 320 48 M0 97 C78 58 99 170 167 77 S248 14 320 53 M0 100 C78 64 99 164 167 74 S248 22 320 58 M0 103 C78 70 99 158 167 71 S248 30 320 63 M0 106 C78 76 99 152 167 68 S248 38 320 68 M0 109 C78 82 99 146 167 65 S248 46 320 73 M0 112 C78 88 99 140 167 62 S248 54 320 78 M0 115 C78 94 99 134 167 59 S248 62 320 83 M0 118 C78 100 99 128 167 56 S248 70 320 88 M0 121 C78 106 99 122 167 53 S248 78 320 93 M0 124 C78 112 99 116 167 50 S248 86 320 98 M0 127 C78 118 99 110 167 47 S248 94 320 103 M0 130 C78 124 99 104 167 44 S248 102 320 108 M0 133 C78 130 99 98 167 41 S248 110 320 113 M0 136 C78 136 99 92 167 38 S248 118 320 118 M0 139 C78 142 99 86 167 35 S248 126 320 123" />
+                                </Canvas>
+                            </Viewbox>
+                            <StackPanel Margin="24,20">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="10" Height="10" Margin="0,1,10,0">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="#B4C7EB" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                        <Setter Property="Fill" Value="#62F5BC" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock Text="{Binding StatusText}" Foreground="White" FontSize="22" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding StatusDetail}" TextWrapping="Wrap" Foreground="White" Margin="0,6,104,16" />
+                                <Button Command="{Binding ToggleConnectionCommand}" HorizontalAlignment="Left"
+                                    Background="White" Foreground="#162C52" BorderThickness="0" MinWidth="156"
+                                    AutomationProperties.Name="{Binding ConnectionActionText}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding ConnectionActionText}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="{StaticResource ControlCornerRadius}"
+                        Padding="16" Margin="0,16,0,0" Visibility="{Binding ErrorVisibility}">
+                        <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Профиль" FontWeight="SemiBold" />
+                                <ComboBox Margin="{StaticResource LastFieldMargin}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                                      IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Профиль">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Режим" FontWeight="SemiBold" />
+                                <ComboBox Margin="{StaticResource LastFieldMargin}" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}"
+                                      IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Режим">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Сведения о сети" Style="{StaticResource SectionTitleTextStyle}" Margin="0,0,0,16" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="96" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <TextBlock Text="DNS" Foreground="{DynamicResource MutedBrush}" />
+                                <TextBlock Grid.Column="1" Text="{Binding DnsDetail}" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="1" Text="Правила" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuleSetsDetail}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- WPF разворачивает шаблон при первом показе страницы и сохраняет его при сворачивании. -->
+            <local:DeferredPage Grid.Column="2" Visibility="{Binding ProfilesVisibility, FallbackValue=Collapsed}">
+                <local:DeferredPage.PageTemplate>
+                    <DataTemplate><local:ProfilesView DataContext="{Binding ProfileManager}" /></DataTemplate>
+                </local:DeferredPage.PageTemplate>
+            </local:DeferredPage>
+            <local:DeferredPage Grid.Column="2" Visibility="{Binding SettingsVisibility, FallbackValue=Collapsed}">
+                <local:DeferredPage.PageTemplate>
+                    <DataTemplate><local:SettingsView DataContext="{Binding Settings}" /></DataTemplate>
+                </local:DeferredPage.PageTemplate>
+            </local:DeferredPage>
+            <local:DeferredPage Grid.Column="2" Visibility="{Binding DiagnosticsVisibility, FallbackValue=Collapsed}">
+                <local:DeferredPage.PageTemplate>
+                    <DataTemplate><local:DiagnosticsView DataContext="{Binding Diagnostics}" /></DataTemplate>
+                </local:DeferredPage.PageTemplate>
+            </local:DeferredPage>
+        </Grid>
     </Grid>
 </Window>

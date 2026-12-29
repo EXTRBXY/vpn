@@ -1,0 +1,26 @@
+[package]
+name = "nothing-vpn-storage"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+nothing-vpn-protocol.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+nothing-vpn-domain.workspace = true
+indexmap = { version = "2", features = ["serde"] }
+base64 = "0.23"
+url = "2.5"
+percent-encoding = "2"
+uuid = { version = "1", features = ["v4"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "system-proxy"] }
+tokio = { workspace = true, features = ["net"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+] }

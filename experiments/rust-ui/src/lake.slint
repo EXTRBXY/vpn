@@ -1,0 +1,114 @@
+import { Action, Colors } from "controls.slint";
+
+component Layer inherits Path {
+    viewbox-width: 370;
+    viewbox-height: 180;
+    fit: fill;
+}
+
+component Fir inherits Path {
+    commands: "M5 0 L8 9 L6.6 8.5 L9 14 L7.4 13 L10 19 L5.6 18 L5.6 21 L4.4 21 L4.4 18 L0 19 L2.6 13 L1 14 L3.4 8.5 L2 9 Z";
+}
+
+// Один пейзаж в четырёх палитрах. При смене состояния перерисовываются только цвета.
+export component Lake inherits Action {
+    in property <bool> online;
+    in property <bool> compact;
+    label: online ? "Отключить" : "Подключить";
+    height: compact ? 148px : 180px;
+    border-radius: 24px;
+    clip: true;
+    private property <color> sky: Colors.dark ? (online ? #2e5056 : #36495e) : (online ? #b7d9d4 : #cbd9e4);
+    private property <color> horizon: Colors.dark ? (online ? #88b5a2 : #b49187) : (online ? #e4efd7 : #ffe3c3);
+    private property <color> distant: Colors.dark ? (online ? #507f78 : #666e80) : (online ? #adcdc0 : #c9c4c0);
+    private property <color> middle: Colors.dark ? (online ? #3c6865 : #505f73) : (online ? #83b1a6 : #98acb8);
+    private property <color> shore: Colors.dark ? (online ? #294d50 : #394e61) : (online ? #64928b : #708e9e);
+    private property <color> near: Colors.dark ? (online ? #203c40 : #2b3d4c) : (online ? #426e6b : #526f80);
+    private property <color> water: Colors.dark ? (online ? #4a7877 : #556d80) : (online ? #94c2b9 : #a4bbc8);
+    private property <color> sun: online ? #ecfae7 : #fff1d9;
+    background: @linear-gradient(180deg, sky, horizon 65%, water);
+
+    if Colors.dark: Rectangle {
+        for s in [{x:0.11,y:0.18},{x:0.2,y:0.30},{x:0.35,y:0.14},{x:0.71,y:0.32},{x:0.88,y:0.13}]: Rectangle {
+            x: parent.width * s.x; y: parent.height * s.y;
+            width: 2px; height: 2px; border-radius: 1px; background: #e6eeeab0;
+        }
+    }
+    Layer {
+        fill: root.sun.transparentize(0.73);
+        commands: "M22 49 Q26 46 37 46 C42 38 55 38 61 46 Q72 45 81 49 Z M253 68 Q261 64 276 65 Q285 58 295 64 Q309 62 321 68 Z";
+    }
+    Layer {
+        stroke: Colors.dark ? #cad6d8 : #637c88; stroke-width: 1.4px; stroke-line-cap: round;
+        commands: "M274 36 Q279 36 281 40 Q282 35 288 33 M297 45 Q301 44 302 47 Q304 43 308 42";
+    }
+
+    Rectangle {
+        width: root.compact ? 100px : 116px;
+        height: self.width; border-radius: self.width / 2;
+        y: root.height * 0.398 - self.height / 2;
+        background: root.sun.transparentize(root.hover ? 0.75 : 0.86);
+        Rectangle {
+            width: parent.width - 18px; height: self.width; border-radius: self.width / 2;
+            background: root.sun.transparentize(0.67);
+            Rectangle {
+                width: parent.width - (root.down ? 21px : 16px);
+                height: self.width; border-radius: self.width / 2;
+                background: root.sun;
+                animate width { duration: 110ms; }
+                Path {
+                    width: 31px; height: 34px;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    stroke: !root.enabled ? #9aaba9 : root.online ? #347963 : #866449;
+                    stroke-line-cap: round; stroke-width: 2.8px;
+                    commands: "M20 0 L20 21 M10 7 A20 20 0 1 0 30 7";
+                }
+            }
+        }
+    }
+
+    Layer {
+        fill: root.distant;
+        commands: "M0 98 L55 79 L78 85 L112 63 L127 79 L137 82 L161 106 L182 115 L201 110 L223 90 L233 87 L250 74 L269 87 L310 71 L370 76 V125 H0 Z";
+    }
+    Layer {
+        fill: root.sun.transparentize(0.54);
+        commands: "M89 78 L112 63 L127 79 L137 82 L144 90 L124 81 L117 74 L115 80 L109 72 L101 78 L102 74 Z M233 87 L250 74 L263 83 L251 79 L245 85 L246 81 Z";
+    }
+    Layer {
+        fill: root.middle;
+        commands: "M0 70 Q24 70 48 89 L68 85 Q76 83 92 94 Q112 106 133 102 L152 111 L181 120 H203 Q231 106 257 104 Q277 97 286 89 L314 96 Q348 65 370 61 V124 H0 Z";
+    }
+    Layer {
+        fill: @linear-gradient(180deg, root.horizon, root.water);
+        commands: "M0 120 H370 V180 H0 Z";
+    }
+    Layer {
+        fill: root.shore;
+        commands: "M0 80 Q36 85 60 101 L91 109 Q130 108 157 122 L86 125 L55 138 L0 141 Z M370 83 Q347 90 327 100 Q316 106 300 106 Q270 109 251 118 L215 124 L294 126 L370 144 Z";
+    }
+    Layer {
+        stroke: root.sun.transparentize(0.4); stroke-width: 1.5px; stroke-line-cap: round;
+        commands: "M170 125 H197 M183 129 H206 M164 133 H193 M107 137 H138 M177 139 H189 M156 144 H179 M184 144 H199 M211 146 H244 M140 152 H161 M173 153 H188 M175 161 H211 M129 168 H154";
+    }
+    for tree in [
+        {x:0.01,y:0.70,h:0.36}, {x:0.055,y:0.73,h:0.28}, {x:0.092,y:0.75,h:0.36},
+        {x:0.13,y:0.77,h:0.23}, {x:0.162,y:0.79,h:0.29}, {x:0.2,y:0.80,h:0.15},
+        {x:0.23,y:0.82,h:0.2}, {x:0.26,y:0.83,h:0.14}, {x:0.29,y:0.84,h:0.10},
+        {x:0.79,y:0.79,h:0.10}, {x:0.82,y:0.78,h:0.16}, {x:0.86,y:0.77,h:0.24},
+        {x:0.90,y:0.74,h:0.18}, {x:0.93,y:0.72,h:0.32}, {x:0.97,y:0.72,h:0.22},
+    ]: Fir {
+        x: root.width * tree.x - self.width / 2;
+        y: root.height * tree.y - self.height;
+        height: root.height * tree.h; width: self.height * 0.45;
+        fill: root.near;
+    }
+    Layer {
+        fill: root.near;
+        commands: "M0 115 Q20 121 32 129 L58 135 Q76 140 94 143 L131 152 L82 154 L59 161 L0 166 Z M370 114 L338 123 Q313 135 289 137 L257 142 L315 145 L338 151 L370 154 Z";
+    }
+    Layer {
+        fill: root.near.transparentize(0.28);
+        commands: "M0 157 Q36 158 57 170 L80 174 L107 180 H0 Z M370 145 L334 156 L295 161 L237 180 H370 Z";
+    }
+}

@@ -4,6 +4,7 @@
 
 ```text
 src/          исходный код приложения
+experiments/  Rust и Slint, общий Cargo workspace
 tests/        автоматические тесты
 build/        единая локальная и CI-сборка, Inno Setup
 artifacts/    результаты сборки (не добавляются в Git)
@@ -11,12 +12,19 @@ artifacts/    результаты сборки (не добавляются в 
 
 Проекты также сгруппированы в одноимённые папки внутри `NothingVpn.sln`.
 
-Границы слоёв описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Единственный клиент — WPF
-(`NothingVpn.Desktop.Wpf`); WinForms-клиент удалён на шаге 9 рефакторинга (история перехода —
-[docs/WPF-MIGRATION.md](docs/WPF-MIGRATION.md)).
+Границы слоёв описаны в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Штатный клиент выпуска —
+Connecting Bridge на Rust и Slint; исполняемый файл по-прежнему `NothingVpn.Desktop.Wpf.exe`.
+Исходники WPF остаются в репозитории для сравнения и отката. WinForms-клиент удалён на шаге 9
+рефакторинга (история перехода — [docs/WPF-MIGRATION.md](docs/WPF-MIGRATION.md)).
 Полный указатель технической документации — [docs/README.md](docs/README.md).
 
 ## Единая сборка
+
+Для этой ветки нужны Windows x64 и .NET SDK 10.0.x. Для выпуска используйте актуальный обслуживаемый
+SDK, поскольку клиент и служба поставляются вместе со средой выполнения.
+Клиент и служба [Rust + Slint](experiments/rust-ui/README.md) входят в официальный установщик
+через `Build.ps1 -Implementation Rust`. Сборка без этого параметра по-прежнему даёт WPF и службу .NET.
+[Инструкция для продолжения переноса на другом ПК](docs/RUST-MIGRATION.md) включает проверки совместимости.
 
 ### Быстрая ручная проверка
 
@@ -171,7 +179,7 @@ Setup. `-Version` переопределяет её для одной сборк
 
 Выпуск релиза:
 
-1. Поменять `Version` в `Directory.Build.props`, закоммитить и влить в `main` (через PR с зелёным CI).
+1. Поменять `Version` в `Directory.Build.props`, закоммитить и влить в `main` (через PR с зелёным CI). Workflow `Release` собирает клиент и службу Rust (`-Implementation Rust`) и публикует `NothingVpnSetup.exe`.
 2. Поставить на этот коммит тег с той же версией и запушить его:
 
    ```powershell

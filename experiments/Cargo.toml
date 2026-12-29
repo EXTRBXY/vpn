@@ -1,0 +1,15 @@
+[workspace]
+members = ["rust-domain", "rust-ui", "rust-protocol", "rust-service", "rust-storage"]
+resolver = "3"
+
+[workspace.dependencies]
+nothing-vpn-domain = { path = "rust-domain" }
+nothing-vpn-protocol = { path = "rust-protocol" }
+nothing-vpn-storage = { path = "rust-storage" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "time", "rt"] }
+
+[profile.release]
+strip = true
+panic = "abort"

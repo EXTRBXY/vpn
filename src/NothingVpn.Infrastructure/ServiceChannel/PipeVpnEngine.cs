@@ -141,7 +141,11 @@ public sealed class PipeVpnEngine : IVpnEngine, IDisposable
             if (current is { IsAlive: true })
                 return current;
 
-            var pipe = new NamedPipeClientStream(".", _options.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            // GENERIC_WRITE includes FILE_CREATE_PIPE_INSTANCE; a client must never request it.
+            var pipe = new NamedPipeClientStream(".", _options.PipeName,
+                PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize,
+                PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Identification,
+                System.IO.HandleInheritability.None);
             try
             {
                 await pipe.ConnectAsync((int)_options.ConnectTimeout.TotalMilliseconds, cancellationToken).ConfigureAwait(false);

@@ -1,0 +1,268 @@
+import { Colors, Measure, Action, Caption, Code, SectionTitle, Divider, PowerButton, Segmented, Icon, ScrollView, ListView, ListFrame, Pill, TipBox } from "controls.slint";
+import { Library, Entry, Quota, QuotaMeter, ProfileRow, LatencyButton } from "library.slint";
+import { TrafficPanel } from "telemetry.slint";
+
+component StatusPanel inherits VerticalLayout {
+    in property <string> status;
+    in property <string> note;
+    in property <string> active-profile;
+    in property <Entry> profile-entry;
+    in property <bool> probe-available;
+    in property <int> phase;
+    in property <int> current-mode;
+    in property <bool> online;
+    in property <bool> working;
+    in property <bool> can-toggle;
+    in property <bool> can-select;
+    in property <bool> compact;
+    in property <bool> show-profile:root.compact;
+    callback power();
+    callback mode(int);
+    callback profiles();
+    spacing:root.compact?Measure.inset:Measure.gap;
+    if !root.compact: SectionTitle { title: "КАНАЛ СВЯЗИ"; }
+    HorizontalLayout {
+        height:root.compact?36px:48px;
+        spacing: Measure.field-padding;
+        Rectangle {
+            width: 4px;
+            background: root.phase == 3 ? Colors.warning : root.phase == 0 ? Colors.line : Colors.blue;
+        }
+        Text {
+            text: root.status;
+            font-size: root.compact ? 23px : 34px;
+            font-weight: 700;
+            color: root.phase == 3 ? Colors.warning : Colors.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    if root.note != "": Text {
+        vertical-stretch: 0;
+        text: root.note;
+        color: root.phase == 3 ? Colors.warning : Colors.secondary;
+        font-size: 13px;
+        wrap: word-wrap;
+        overflow: elide;
+        min-height: 18px;
+        max-height: root.compact ? 38px : 58px;
+    }
+    if root.show-profile: HorizontalLayout {
+        height:Measure.control;spacing:Measure.inset;
+        Action {
+            horizontal-stretch:1;min-width:0px;
+            label:"Профиль "+root.active-profile;
+            Tooltip{TipBox{text:root.active-profile;}}
+            enabled:root.can-select;
+            background:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+            HorizontalLayout {
+                spacing:Measure.gap;
+                Caption{text:"Профиль";width:56px;}
+                Text {
+                    text:root.active-profile;color:Colors.text;font-size:14px;font-weight:700;
+                    vertical-alignment:center;overflow:elide;horizontal-stretch:1;min-width:0px;
+                }
+                if root.can-select:Icon{text:"chevron-right";width:16px;}
+            }
+            clicked=>{root.profiles();}
+        }
+        if root.probe-available:LatencyButton{entry:root.profile-entry;available:!Library.busy&&!root.working;cross-axis-self-alignment:center;}
+    }
+    PowerButton {
+        text: root.working ? (root.online ? "Отключение…" : "Подключение…")
+                           : root.online ? "Отключить" : "Подключить";
+        enabled: root.can-toggle;
+        clicked => { root.power(); }
+    }
+    if !root.compact: Caption { text: "Режим подключения"; height: 20px; }
+    Segmented {
+        choices: ["Прокси", "TUN", "Приложения"];
+        choice: root.current-mode;
+        enabled: root.can-select;
+        read-only-highlight: true;
+        commit-on-click: false;
+        selected(i) => { root.mode(i); }
+    }
+    Caption {
+        text: root.current-mode == 0 ? "Системный прокси"
+              : root.current-mode == 1 ? "Весь трафик через TUN" : "TUN только для выбранных программ";
+        height: 20px;
+    }
+}
+
+component NetworkSettings inherits VerticalLayout {
+    in property <string> dns;
+    in property <int> rules;
+    callback settings(int);
+    spacing: Measure.inset;
+    SectionTitle { title: "СОХРАНЁННЫЕ ПАРАМЕТРЫ"; }
+    for row in [
+        {title: "DNS", value: root.dns, section: 2},
+        {title: "Правила", value: root.rules + " включено", section: 7},
+    ]: Action {
+        height: 34px;
+        label: row.title + " " + row.value;
+        background: self.hover ? Colors.hover : transparent;
+        HorizontalLayout {
+            spacing: Measure.gap;
+            Caption { text: row.title; width: 64px; }
+            Text {
+                text: row.value;
+                color: Colors.text;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Icon { text: "chevron-right"; width: 16px; }
+        }
+        clicked => { root.settings(row.section); }
+    }
+}
+
+component ProfilesPanel inherits VerticalLayout {
+    in property <[Entry]> profiles;
+    in property <[string]> names;
+    private property <int> count:root.profiles.length>0?root.profiles.length:root.names.length;
+    in property <int> selected;
+    in property <bool> enabled;
+    in property <bool> can-probe:true;
+    callback choose(int);
+    callback open();
+    spacing:Measure.gap;
+    HorizontalLayout {
+        height:40px;spacing:Measure.field-padding;
+        SectionTitle {title:"ПРОФИЛИ";horizontal-stretch:1;height:40px; }
+        Pill { width:128px;text:"Управление";clicked=>{root.open();} }
+    }
+    Rectangle {
+        min-height:120px;vertical-stretch:1;
+        if root.count>0: ListFrame {
+                content-y<=>rows.content-y;content-height:rows.content-height;visible-height:rows.visible-height;
+                rows:=ListView {width:max(0px,parent.width - Measure.scrollbar-gutter);height:parent.height;
+            for i in root.count: ProfileRow {
+                entry:root.profiles.length>0?root.profiles[i]:{id:"",title:root.names[i],detail:"Сохранённый профиль",probe-state:0,probe-text:""};
+                selected:i==root.selected;select-enabled:root.enabled;editable:false;probe-enabled:root.can-probe&&!Library.busy;
+                activate=>{root.choose(i);}
+            }
+        }
+            }
+        if root.count==0: VerticalLayout {
+            padding:Measure.section-gap;alignment:center;spacing:Measure.field-padding;
+            Text { text:"Нет профилей";color:Colors.text;font-size:17px;font-weight:700;horizontal-alignment:center;}
+            Caption { text:"Добавьте ссылку VLESS или подписку";horizontal-alignment:center; }
+            Pill { text:"Открыть профили";primary:true;prominent:true;clicked=>{root.open();} }
+        }
+    }
+}
+
+component QuotasPanel inherits VerticalLayout {
+    in property <[Quota]> quotas;
+    callback open();
+    spacing:Measure.gap;
+    HorizontalLayout {
+        height:40px;spacing:Measure.field-padding;
+        SectionTitle {title:"ПОДПИСКИ";height:40px;horizontal-stretch:1; }
+        Pill { text:"Управление";width:128px;clicked=>{root.open();} }
+    }
+    if root.quotas.length==0: Text {
+        text:"Нет данных об использовании. Они появятся после загрузки подписок.";
+        color:Colors.secondary;font-size:13px;wrap:word-wrap;
+    }
+    for i in min(root.quotas.length,2): QuotaMeter { data:root.quotas[i]; }
+    if root.quotas.length>2: Caption { text:"Показаны 2 из \{root.quotas.length} подписок";height:18px; }
+}
+
+export component HomeDashboard inherits Rectangle {
+    in property <string> status;
+    in property <string> note;
+    in property <string> active-profile;
+    in property <int> phase;
+    in property <int> current-mode;
+    in property <bool> online;
+    in property <bool> working;
+    in property <bool> can-toggle;
+    in property <bool> can-select;
+    in property <int> selected;
+    in property <string> dns;
+    in property <int> rules;
+    in property <[Entry]> profiles;
+    in property <[string]> profile-names;
+    in property <[Quota]> quotas;
+    in property <bool> distinct-session;
+    private property <bool> wide: root.width >= 720px && root.height >= 480px;
+    callback power();
+    callback mode(int);
+    callback choose(int);
+    callback open-profiles();
+    callback open-subs();
+    callback open-settings(int);
+    private property <bool> details;
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        spacing:root.wide?Measure.gutter:0px;
+        ScrollView {
+            width: root.wide ? max(320px, min(428px, root.width * 0.41)) : root.width;
+            VerticalLayout {
+                spacing:root.wide?Measure.section-gap:Measure.gap;
+                StatusPanel {
+                    compact: !root.wide;
+                    show-profile: !root.wide || root.distinct-session;
+                    status: root.status;
+                    note: root.note;
+                    active-profile: root.active-profile;
+                    profile-entry:root.selected>=0&&root.selected<root.profiles.length?root.profiles[root.selected]:{id:"",title:"",detail:"",probe-state:0,probe-text:""};
+                    probe-available:!root.distinct-session&&root.selected>=0&&root.selected<root.profiles.length;
+                    phase: root.phase;
+                    current-mode: root.current-mode;
+                    online: root.online;
+                    working: root.working;
+                    can-toggle: root.can-toggle;
+                    can-select: root.can-select;
+                    power => { root.power(); }
+                    mode(i) => { root.mode(i); }
+                    profiles => { root.open-profiles(); }
+                }
+                Divider {}
+                if !root.wide: TrafficPanel { online: root.online; compact: true; expanded: root.details; }
+                if !root.wide: Pill {
+                    text: root.details ? "Свернуть подробности" : "График, параметры и подписки";
+                    clicked => { root.details = !root.details; }
+                }
+                if root.wide || root.details: NetworkSettings {
+                    dns: root.dns;
+                    rules: root.rules;
+                    settings(i) => { root.open-settings(i); }
+                }
+                if root.wide || root.details: Divider {}
+                if root.wide || root.details: QuotasPanel {
+                    quotas: root.quotas;
+                    open => { root.open-subs(); }
+                }
+                Rectangle { min-height: 0px; vertical-stretch: 1; }
+            }
+        }
+        if root.wide: Rectangle { width: 1px; background: Colors.line; }
+        if root.wide: VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Measure.section-gap;
+            ProfilesPanel {
+                // Ограничиваем высоту списка по числу строк. Длинные списки прокручиваются отдельно.
+                max-height: max(208px, 48px + max(root.profiles.length, root.profile-names.length) * 56px);
+                profiles: root.profiles;
+                names: root.profile-names;
+                selected: root.selected;
+                enabled: root.can-select;
+                can-probe:!root.working;
+                choose(i) => { root.choose(i); }
+                open => { root.open-profiles(); }
+            }
+            Divider {}
+            TrafficPanel { online: root.online; }
+            Rectangle { min-height: 0px; preferred-height: 0px; vertical-stretch: 0; }
+        }
+    }
+}

@@ -22,6 +22,7 @@ public sealed class DiagnosticsViewModel : INotifyPropertyChanged
     private readonly ILogPort _log;
     private readonly Func<ConnectionMode> _mode;
     private readonly Func<bool> _running;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private string _result = "";
     private string _logText = "";
     private string _persistentLogInfo = "";
@@ -44,10 +45,14 @@ public sealed class DiagnosticsViewModel : INotifyPropertyChanged
             _log.Clear();
             Refresh();
         });
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        timer.Tick += (_, _) => Refresh();
-        timer.Start();
+        _timer.Tick += (_, _) => Refresh();
         Refresh();
+    }
+
+    internal void SetVisible(bool visible)
+    {
+        if (visible) Refresh();
+        _timer.IsEnabled = visible;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

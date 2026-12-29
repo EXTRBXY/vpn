@@ -17,8 +17,9 @@ internal static class ThemeManager
         Set(resources, "WindowBrush", dark ? "#111318" : "#F4F6FA");
         Set(resources, "SurfaceBrush", dark ? "#1B1E24" : "#FFFFFF");
         Set(resources, "TextBrush", dark ? "#F2F4F7" : "#18202A");
-        Set(resources, "MutedBrush", dark ? "#D0D5DD" : "#344054");
-        Set(resources, "BorderBrush", dark ? "#3B424E" : "#D7DCE5");
+        Set(resources, "MutedBrush", dark ? "#AFBBD0" : "#526078");
+        Set(resources, "BorderBrush", dark ? "#303848" : "#DBE2EE");
+        Set(resources, "NavigationTextBrush", dark ? "#B8D2FF" : "#204EBB");
         Set(resources, "SubtleBrush", dark ? "#242932" : "#EEF1F5");
         Set(resources, "HoverBrush", dark ? "#2B3445" : "#F5F7FA");
         Set(resources, "SelectedBrush", dark ? "#263B68" : "#EEF3FF");

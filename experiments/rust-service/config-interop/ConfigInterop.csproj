@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Изолированный тест генераторов, не требует WPF и зарегистрированной службы. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/NothingVpn.Application/NothingVpn.Application.csproj" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/SingBox/SingBoxConfigGenerator.cs" Link="SingBoxConfigGenerator.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/Xray/XrayConfigGenerator.cs" Link="XrayConfigGenerator.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/Store/AppPaths.cs" Link="AppPaths.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/Ports/PathPolicyPort.cs" Link="PathPolicyPort.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/TunApps/TunAppPathPolicy.cs" Link="TunAppPathPolicy.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/ServiceHost/ServiceRuleSetStore.cs" Link="ServiceRuleSetStore.cs" />
+    <Compile Include="../../../src/NothingVpn.Infrastructure/RuleSets/SrsRuleSetInspector.cs" Link="SrsRuleSetInspector.cs" />
+  </ItemGroup>
+</Project>

@@ -5,20 +5,72 @@ Nothing VPN — Windows-клиент VLESS. Приложение не реали
 окружением (WinINET-прокси, трей). Всё остальное — хранение профилей и подписок, политики маршрутизации,
 обновления — живёт в .NET-коде.
 
-Платформа: .NET 8, Windows x64, WPF. WinForms-клиент `NothingVpn.Tray` удалён на шаге 9 рефакторинга; от него
+Платформа: .NET 10, Windows x64, WPF. WinForms-клиент `NothingVpn.Tray` удалён на шаге 9 рефакторинга; от него
 осталось только имя каталога данных `%LOCALAPPDATA%\NothingVpn.Tray`.
+
+Параллельно идёт [переход на Rust и Slint](adr/0003-rust-migration.md). В
+[`experiments`](../experiments/Cargo.toml) клиент и обработчик службы используют общий модуль
+протокола v5. Rust-клиент передаёт установленной службе .NET команды `getStatus`, `connect` и `disconnect`.
+В [desktop.rs](../experiments/rust-ui/src/desktop.rs) один рабочий поток обслуживает окно и трей.
+Он проверяет состояние через канал раз в 2 секунды во время подключения или при ошибке и раз в 6 секунд
+в простое. При неизменном статусе файлы повторно не читаются. Диагностика использует отдельный запрос.
+[Connection](../experiments/rust-ui/src/connection.rs) управляет сессией, откатом и восстановлением WinINET.
+В [service.rs](../experiments/rust-ui/src/service.rs) сосредоточены открытие и проверка канала.
+Клиент не запускает движки. Генераторы конфигурации и валидация остаются у действующей службы.
+
+Для будущей службы библиотека [rust-service](../experiments/rust-service/src/lib.rs) читает один
+кадр и передаёт типизированную команду тестовому обработчику. Проверки профиля, параметров сети
+и правил выполняются до его вызова. Общие с клиентом политики находятся в
+[rust-domain](../experiments/rust-domain/src/lib.rs). У библиотеки службы нет зависимости от
+`rust-storage`, доступа к каталогу профилей и собственного хоста SCM.
+
+[config::generate](../experiments/rust-service/src/config.rs) компилирует проверенный запрос в
+план конфигурации sing-box и опциональный Xray. Общие правила TUN и адресация профиля вынесены в
+`rust-domain/routing.rs`. План содержит секреты и назначенные службой имена файлов rule-set, но
+не имеет побочных эффектов. [Runtime](../experiments/rust-service/src/runtime.rs) выдаёт локальный
+SOCKS, материализует план, проверяет конфиги и управляет запуском/остановкой. WindowsBackend
+создаёт процессы в отдельном Job Object и проверяет владельца listener. Хост должен сериализовать
+команды Runtime, периодически вызывать poll, передавать события и журнал и закрывать сессию до выхода.
+[host.rs](../experiments/rust-service/src/host.rs) реализует worker, очередь мутаций, снимок статуса, журнал и события;
+[host/windows](../experiments/rust-service/src/host/windows.rs) реализует SCM, ACL, 8 постоянных экземпляров канала,
+закрытие соединений, отмену при остановке и уборку известных временных файлов. Штатный установщик пока не изменён.
+
+Клиентский модуль [rust-storage](../experiments/rust-storage/src/lib.rs) работает с профилями и настройками
+в контексте пользователя. Снимок для просмотра отделён от рабочего режима. При обычном запуске
+[instance.rs](../experiments/rust-ui/src/instance.rs) захватывает общий мьютекс WPF до открытия
+хранилища. Повторный запуск передаёт аргументы в `NothingVpn.Desktop.Wpf.pipe` и завершается.
+Первое окно принимает запросы во время загрузки. [startup.rs](../experiments/rust-ui/src/startup.rs)
+разбирает аргументы, а `desktop.rs` передаёт их по очереди в поток сессии после загрузки профилей.
+Проверка службы предшествует применению выбора. Повторный `--start` оставляет работающий VPN включённым.
+При выходе клиент закрывает канал окна до освобождения мьютекса.
+`vless.rs` отвечает за импорт и форматирование, `management.rs` за редактирование и выбор,
+`feed.rs` за загрузку и разбор ответа, `subscriptions.rs` за состояние подписок и согласованное
+сохранение. Служба не зависит от хранилища пользователя.
+
+В Slint [panels.slint](../experiments/rust-ui/src/panels.slint) отображает настройки и журнал.
+Черновик собирается в `rust-ui/src/preferences.rs`, проверяется и сохраняется в `rust-storage/src/preferences.rs`.
+[discovery.rs](../experiments/rust-ui/src/discovery.rs) по запросу собирает программы TUN в фоновом потоке.
+Источники — `Uninstall` и `App Paths` в HKLM и HKCU (32 и 64 бита), ярлыки программ и рабочего стола
+пользователя и всех пользователей, а также запущенные процессы. Ярлыки читаются через `IShellLinkW`.
+Уже выбранные пути исключаются. Поиск можно отменить, устаревшие результаты в окно не попадают.
+Журнал читает события `subscribeLog`, `log` и `logCleared` через отдельное проверенное соединение.
+[archive.rs](../experiments/rust-ui/src/archive.rs) записывает очищенные строки в формате WPF через
+ограниченную очередь. При штатном выходе клиент завершает запись до освобождения мьютекса.
+За расписание релизов отвечает `updates.rs`, за проверку источника, загрузку и запуск — `installer.rs`.
+Сценарий выхода описан в [UPDATE-HANDOFF](UPDATE-HANDOFF.md).
+Ниже описана штатная сборка.
 
 ## Проекты и слои
 
 | Проект | TFM | Назначение |
 | --- | --- | --- |
-| `NothingVpn.Domain` | `net8.0` | Модели настроек и чистые политики: режимы, DNS, TUN, rule-set, подписки, версии и файлы обновлений. Зависимостей нет. |
-| `NothingVpn.Application` | `net8.0` | Use-case сервисы (`VpnConnectionService`, `SettingsService`, `SubscriptionService`, …), DTO-модели, **порты** (`I*Port`) — интерфейсы к внешнему миру — и граница ядра (`Engine/`: `IVpnEngine`, контракт запроса, `SingBoxVpnEngine`). |
-| `NothingVpn.Presentation` | `net8.0` | UI-независимые контроллеры экранов (`*Controller`) и снимки состояния для любого фронтенда. |
-| `NothingVpn.Infrastructure` | `net8.0-windows` | Реализации портов: sing-box (генератор + раннер), DPAPI-хранилище, WinINET, GitHub-обновления, поиск приложений. Содержит composition root `ApplicationServicesFactory`. |
-| `NothingVpn.Desktop.Wpf` | `net8.0-windows` | Упаковываемый клиент: окна, view model'и, трей, single-instance, тема, обработка исключений. UI-композиция — `Composition/DesktopCompositionRoot`. |
-| `NothingVpn.Service` | `net8.0-windows` | Служба Windows (шаг 7а): хостит ядро и канал `NothingVpn.Service`. Тонкий exe над `Infrastructure/ServiceHost`. Публикуется рядом с клиентом, установщик её пока не ставит. |
-| `tests/NothingVpn.Application.Tests` | `net8.0-windows` | Единственный тестовый проект; покрывает все слои, включая WPF. |
+| `NothingVpn.Domain` | `net10.0` | Модели настроек и чистые политики: режимы, DNS, TUN, rule-set, подписки, версии и файлы обновлений. Зависимостей нет. |
+| `NothingVpn.Application` | `net10.0` | Use-case сервисы (`VpnConnectionService`, `SettingsService`, `SubscriptionService`, …), DTO-модели, **порты** (`I*Port`) — интерфейсы к внешнему миру — и граница ядра (`Engine/`: `IVpnEngine`, контракт запроса, `SingBoxVpnEngine`). |
+| `NothingVpn.Presentation` | `net10.0` | UI-независимые контроллеры экранов (`*Controller`) и снимки состояния для любого фронтенда. |
+| `NothingVpn.Infrastructure` | `net10.0-windows` | Реализации портов: sing-box (генератор + раннер), DPAPI-хранилище, WinINET, GitHub-обновления, поиск приложений. Содержит composition root `ApplicationServicesFactory`. |
+| `NothingVpn.Desktop.Wpf` | `net10.0-windows` | Упаковываемый клиент: окна, view model'и, трей, single-instance, тема, обработка исключений. UI-композиция — `Composition/DesktopCompositionRoot`. |
+| `NothingVpn.Service` | `net10.0-windows` | Служба Windows .NET, хост ядра и канала `NothingVpn.Service`. Официальный установщик регистрирует [службу Rust](RUST-MIGRATION.md) под тем же именем. |
+| `tests/NothingVpn.Application.Tests` | `net10.0-windows` | Единственный тестовый проект; покрывает все слои, включая WPF. |
 
 ### Направление зависимостей
 
@@ -182,22 +234,26 @@ C:\Program Files\NothingVpn\                 ← запись только ад�
 включённый системный прокси, а ядро не работает, прокси восстанавливается. Работающая в службе сессия застрявшей
 не считается.
 
-Второй, UI-уровень композиции — `DesktopCompositionRoot.Create` (`src/NothingVpn.Desktop.Wpf/Composition/`): из
+Второй, UI-уровень композиции — `DesktopCompositionRoot.CreateAsync` (`src/NothingVpn.Desktop.Wpf/Composition/`). Он
+запускает фабрику сервисов в пуле потоков, затем на UI-потоке из
 `ApplicationServiceBundle` собирает контроллеры Presentation и view model'и и отдаёт наружу `DesktopComposition` —
 только типы Application/Presentation и view model'и. Действия оболочки (выход, уведомление об обновлении, окно
 «Что нового») приходят в него делегатами `DesktopShell`. DI-контейнера нет и здесь.
 
 `App` (`App.xaml.cs`) только запускает, связывает и завершает части клиента (классы — в `Platform/`):
 
-1. `SystemThemeWatcher` — тема Windows (событие `UserPreferenceChanged` + опрос раз в секунду).
+1. `SystemThemeWatcher` — тема Windows (событие `UserPreferenceChanged` и контрольная проверка при показе окна).
 2. `SingleInstance.Acquire` — мьютекс, пересылка аргументов первому экземпляру.
-3. `DesktopCompositionRoot.Create`, затем `GlobalExceptionHandler.Attach` (см. «Обработка исключений»).
-4. `MainWindow` и `TrayIcon` (меню, состояние, balloon-уведомление).
+3. `DesktopCompositionRoot.CreateAsync` и создание `MainWindow`. Если инициализация занимает ещё более 200 мс,
+   показывается ожидание без доступных команд. Статус службы проверяется до восстановления прокси.
+4. `GlobalExceptionHandler.Attach`, привязка модели окна и `TrayIcon`. Запрос закрытия во время инициализации
+   обрабатывается после проверки сессии, до автоподключения.
 5. При `--smoke-test` — выход с кодом 0. Иначе: сообщение о повреждённых файлах, `UpdateCheckScheduler`
    (проверка при старте + таймер 30 мин), `ApplyStartupAsync` (`--start`/`--mode`/`--profile`),
    `SubscriptionRefreshScheduler` (через 5 с после старта + таймер 15 мин), сервер single-instance.
 
-Порядок шагов и интервалы те же, что были в `App.xaml.cs` до шага 5.
+Деревья представлений профилей, настроек и диагностики создаются при первом показе через `DeferredPage`.
+Список редактора профилей загружается при первом входе. Обновления подписок по-прежнему обновляют главную.
 
 Ядро выбирается там же: `PipeVpnEngine` (служба) по умолчанию, `SingBoxVpnEngine` внутри процесса — только при
 переменной окружения `NOTHINGVPN_ENGINE=inprocess` (разработка без установленной службы; для TUN клиент нужно
@@ -415,7 +471,8 @@ rule-set. Сообщения разделы показывают через `Set
 - Синхронные операции с диском и DPAPI (`AppStateStore.Load/Update`) вызываются в том числе из UI-потока; частый
   опрос статуса (`IsRunning`) диск не трогает.
 - `SingBoxRunner.ValidateConfig` синхронно ждёт `sing-box check` (`GetAwaiter().GetResult()`), тайм-аут 2 с.
-- Таймеры WPF (`DispatcherTimer`): тема — 1 с (`SystemThemeWatcher`), обновление журнала в диагностике — 1 с (снимок
+- Таймеры WPF (`DispatcherTimer`): тема — каждые 15 с только при видимом окне, обновление журнала — каждую
+  секунду только при видимой диагностике и сразу при её открытии (снимок
   берётся, только если изменилась `ILogPort.Version`; строка состояния архива — если сменился её текст), проверка обновлений — 30 мин (`UpdateCheckScheduler`),
   подписки — 15 мин (`SubscriptionRefreshScheduler`), встроенные rule-set — 15 мин опроса
   (`BuiltinRuleSetRefreshScheduler`, due по `builtinRuleSetsUpdateIntervalHours`, по умолчанию 24 ч).
@@ -514,3 +571,8 @@ Id прежних ссылок с `encryption=none` сохранены; для �
 к Id добавлен материал encryption перед хешированием. UUID и ключи в журнал не выводятся.
 `extra.mode` переносится в типизированный режим XHTTP; `x_padding_bytes` — в `xPaddingBytes`.
 Противоречащие значения в query и extra отклоняются. Неизвестные extra по-прежнему отклоняются.
+
+
+## Кандидат Rust и Slint
+
+Ветка `codex/nothing-desktop` использует [отображаемое имя Connecting Bridge](adr/0004-nothing-brand.md). В [клиенте](../experiments/rust-ui/src/) `library.rs` управляет сессией библиотеки, `library/catalog.rs` формирует представления профилей и подписок, `library/jobs.rs` выполняет операции хранения и синхронизации, `library/preview.rs` изолирует демонстрационные данные и smoke-сценарии. В `desktop.rs` проверка WinINET для активной прокси-сессии предшествует подавлению повторных статусов. Очередь для графика в `telemetry.rs` содержит только последний снимок, а построение модели зависит от видимости главной страницы. См. [BRIDGE-UI.md](BRIDGE-UI.md).

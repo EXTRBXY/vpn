@@ -9,6 +9,11 @@ rule `action`).
 Тесты, фиксирующие форму конфигурации: `tests/NothingVpn.Application.Tests/SingBoxConfigGeneratorTests.cs`,
 `SecurityRegressionTests.cs`, `DomainPoliciesTests.cs`; выход через Xray — `XrayConfigGeneratorTests.cs`.
 
+В экспериментальной службе Rust этапа 4.2 [singbox.rs](../experiments/rust-service/src/config/singbox.rs)
+и [xray.rs](../experiments/rust-service/src/config/xray.rs) реализуют ту же форму конфигов. Исходный
+.NET-генератор остаётся эталоном и штатной реализацией. Rust-план пока чистый, без записи и запуска;
+[проверка пар](TESTING.md) структурно сравнивает JSON, включая порядок массивов.
+
 ## Жизненный цикл файла
 
 - Путь: `%LOCALAPPDATA%\NothingVpn.Tray\configs\{profileId}.{mode}.json`.
@@ -264,3 +269,7 @@ Id прежних ссылок с `encryption=none` сохранены; для �
 к Id добавлен материал encryption перед хешированием. UUID и ключи в журнал не выводятся.
 `extra.mode` переносится в типизированный режим XHTTP; `x_padding_bytes` — в `xPaddingBytes`.
 Противоречащие значения в query и extra отклоняются. Неизвестные extra по-прежнему отклоняются.
+
+### Локальная телеметрия Rust (экспериментальная ветка)
+
+В рабочем Rust runtime (не в общем чистом генераторе и не в .NET) служба добавляет `experimental.clash_api`: адрес `127.0.0.1:0` (свободный порт выделяет ОС), одноразовый секрет и узкий CORS без внешнего UI. Служба находит единственный IPv4 loopback listener собственного PID sing-box за вычетом mixed-inbound и повторно проверяет владение портом. Если источник недоступен, подключение не объявляется ошибкой из-за отсутствия измерений. Маршруты, outbound, DNS и golden-конфиги не меняются. Используется только `GET /traffic` с Bearer-токеном; запросы к `/connections`, изменение режима через API и фоновые внешние пробы не используются. Поля проверены по [официальной документации Clash API](https://sing-box.sagernet.org/configuration/experimental/clash-api/) и исходникам закреплённой версии.

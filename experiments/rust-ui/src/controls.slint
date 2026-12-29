@@ -1,0 +1,776 @@
+import { ScrollView as NativeScrollView, ListView as NativeListView } from "std-widgets.slint";
+import "fonts/IBMPlexSans_400Regular.ttf";
+import "fonts/IBMPlexSans_700Bold.ttf";
+import "fonts/DMMono_400Regular.ttf";
+
+// Один набор токенов для всех экранов, на основе согласованного дизайн-стенда.
+export global Colors {
+    in-out property <bool> dark;
+    out property <color> canvas: dark ? #121719 : #efeee8;
+    out property <color> surface: dark ? #1a2123 : #e6e5df;
+    out property <color> text: dark ? #edf1ed : #192426;
+    out property <color> secondary: dark ? #a0adae : #5c6869;
+    out property <color> line: dark ? #344347 : #bdc5c1;
+    out property <color> subtle: dark ? #263135 : #d2d7d1;
+    out property <color> hover: dark ? #253235 : #dde1db;
+    out property <color> active: dark ? #203c3a : #dbe4ff;
+    out property <color> blue: dark ? #b7efe8 : #2850c9;
+    out property <color> green: blue;
+    out property <color> sent: dark ? #acbaff : #007265;
+    out property <color> on-accent: dark ? #122827 : #ffffff;
+    out property <color> warning: dark ? #f5b676 : #a74916;
+    out property <color> outline: dark ? #607477 : #747f7d;
+    out property <color> disabled: dark ? #6e7c7d : #7e8782;
+}
+
+export global Measure {
+    out property <length> gutter: 24px;
+    out property <length> compact-gutter: 16px;
+    out property <length> control: 40px;
+    out property <length> primary: 44px;
+    out property <length> inset: 4px;
+    out property <length> row: 48px;
+    out property <length> toggle-w: 44px;
+    out property <length> toggle-h: 24px;
+    out property <length> toggle-thumb: 16px;
+    out property <length> focus-width: 2px;
+    out property <length> focus-inset: 3px;
+    out property <length> field-padding: 12px;
+    out property <length> gap: 8px;
+    out property <length> micro: 2px;
+    out property <length> section-gap: 16px;
+    out property <length> scrollbar-gutter: 16px;
+    out property <length> scrollbar-width: 6px;
+    out property <length> caption: 32px;
+    out property <length> caption-button: 46px;
+    out property <length> resize-grip: 16px;
+}
+
+export component Caption inherits Text {
+    font-size:13px;
+    color:Colors.secondary;
+    vertical-alignment:center;
+    overflow:elide;
+}
+export component Code inherits Caption {
+    font-family:"DM Mono";
+    font-size:12px;
+}
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> title;
+    spacing:Measure.gap;
+    height:24px;
+    Text { text:root.title; font-size:12px; font-weight:700; color:Colors.text; vertical-alignment:center; overflow:elide; horizontal-stretch:1; }
+}
+
+// Единая геометрия Lucide 24×24, stroke 2; файлы фиксированной версии
+// хранятся локально. Цвет задаёт тема и состояние, не сам SVG.
+export component Icon inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size:18px;
+    in property <color> ink:Colors.secondary;
+    private property <image> empty;
+    accessible-role:none;
+    Image {
+        x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+        width:max(0px,min(root.font-size,min(root.width,root.height)));height:self.width;image-fit:contain;
+        colorize:root.ink;visible:root.text!="";
+        source:
+            root.text == "house" ? @image-url("../assets/icons/house.svg") :
+            root.text == "clipboard-list" ? @image-url("../assets/icons/clipboard-list.svg") :
+            root.text == "settings" ? @image-url("../assets/icons/settings.svg") :
+            root.text == "activity" ? @image-url("../assets/icons/activity.svg") :
+            root.text == "moon" ? @image-url("../assets/icons/moon.svg") :
+            root.text == "pencil" ? @image-url("../assets/icons/pencil.svg") :
+            root.text == "plus" ? @image-url("../assets/icons/plus.svg") :
+            root.text == "monitor" ? @image-url("../assets/icons/monitor.svg") :
+            root.text == "arrow-left" ? @image-url("../assets/icons/arrow-left.svg") :
+            root.text == "refresh-cw" ? @image-url("../assets/icons/refresh-cw.svg") :
+            root.text == "lock" ? @image-url("../assets/icons/lock.svg") :
+            root.text == "check" ? @image-url("../assets/icons/check.svg") :
+            root.text == "trash-2" ? @image-url("../assets/icons/trash-2.svg") :
+            root.text == "chevron-right" ? @image-url("../assets/icons/chevron-right.svg") :
+            root.text == "server" ? @image-url("../assets/icons/server.svg") :
+            root.text == "clipboard" ? @image-url("../assets/icons/clipboard.svg") :
+            root.text == "undo-2" ? @image-url("../assets/icons/undo-2.svg") :
+            root.text == "eye" ? @image-url("../assets/icons/eye.svg") :
+            root.text == "eye-off" ? @image-url("../assets/icons/eye-off.svg") :
+            root.text == "log-out" ? @image-url("../assets/icons/log-out.svg") :
+            root.text == "globe" ? @image-url("../assets/icons/globe.svg") :
+            root.text == "download" ? @image-url("../assets/icons/download.svg") :
+            root.text == "route" ? @image-url("../assets/icons/route.svg") :
+            root.text == "copy" ? @image-url("../assets/icons/copy.svg") :
+            root.text == "grid-2x2" ? @image-url("../assets/icons/grid-2x2.svg") :
+            root.text == "folder-open" ? @image-url("../assets/icons/folder-open.svg") :
+            root.text == "file-text" ? @image-url("../assets/icons/file-text.svg") :
+            root.text == "sliders-horizontal" ? @image-url("../assets/icons/sliders-horizontal.svg") :
+            root.text == "network" ? @image-url("../assets/icons/network.svg") :
+            root.text == "list-tree" ? @image-url("../assets/icons/list-tree.svg") :
+            root.text == "git-merge" ? @image-url("../assets/icons/git-merge.svg") :
+            root.text == "power" ? @image-url("../assets/icons/power.svg") :
+            root.text == "chevron-down" ? @image-url("../assets/icons/chevron-down.svg") :
+            root.empty;
+    }
+}
+
+export component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled:true;
+    in property <bool> keyboard-enabled:true;
+    in property <color> focus-color:Colors.blue;
+    in property <bool> own-focus-indicator:false;
+    out property <bool> keyboard-focused:keyboard.has-focus && root.enabled && root.focus-visible;
+    private property <bool> focus-visible:true;
+    private property <bool> pointer-focus:false;
+    out property <bool> hover:touch.has-hover && enabled;
+    out property <bool> down:(touch.pressed || key-held) && enabled;
+    private property <bool> key-held:false;
+    callback clicked;
+    forward-focus:keyboard;
+    accessible-role:button;
+    accessible-label:label;
+    accessible-enabled:enabled;
+    accessible-action-default=>{if(root.enabled){root.clicked();}}
+    @children
+    touch:=TouchArea {
+        enabled:root.enabled;
+        mouse-cursor:root.enabled?pointer:default;
+        clicked=>{
+            if(root.keyboard-enabled){
+                root.pointer-focus=true;root.focus-visible=false;
+                keyboard.focus();root.pointer-focus=false;
+            }
+            root.clicked();
+        }
+    }
+    keyboard:=FocusScope {
+        width:0px;
+        enabled:root.enabled&&root.keyboard-enabled;
+        key-pressed(event)=>{
+            root.focus-visible=true;
+            if(event.text==Key.Space||event.text==Key.Return){if(!event.repeat){root.key-held=true;}return accept;}
+            return reject;
+        }
+        key-released(event)=>{
+            if(event.text==Key.Space||event.text==Key.Return){if(root.key-held){root.key-held=false;root.clicked();}return accept;}
+            return reject;
+        }
+        focus-changed-event=>{if(!self.has-focus){root.key-held=false;}else{root.focus-visible=!root.pointer-focus;}}
+    }
+    if root.keyboard-focused&&!root.own-focus-indicator: Rectangle {
+        x:Measure.focus-inset;y:Measure.focus-inset;width:max(0px,parent.width - 2*Measure.focus-inset);height:max(0px,parent.height - 2*Measure.focus-inset);
+        border-width:Measure.focus-width;border-color:root.focus-color;
+    }
+}
+
+// Consistent component tooltips, with text kept as plain text.
+export component TipBox inherits Rectangle {
+    in property <string> text;
+    background:Colors.surface;border-width:1px;border-color:Colors.outline;
+    HorizontalLayout {
+        padding:Measure.gap;
+        Text {text:root.text;color:Colors.text;font-size:12px;wrap:word-wrap;max-width:280px;}
+    }
+}
+
+// Векторный знак: контуры сглаживаются так же, как глифы шрифта.
+export component BrandMark inherits Rectangle {
+    in property <length> side: 34px;
+    width: root.side;
+    height: root.side;
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #495b5e;
+        commands: "M 6 1 L 31 1 L 31 26 L 26 31 L 1 31 L 1 6 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #121719;
+        commands: "M 7 2 L 30 2 L 30 25 L 25 30 L 2 30 L 2 7 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #edf1ed;
+        commands: "M 5 12 L 12 5 L 19 5 L 15 9 L 13 9 L 9 13 L 9 16 L 5 20 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #edf1ed;
+        commands: "M 27 20 L 20 27 L 13 27 L 17 23 L 19 23 L 23 19 L 23 16 L 27 12 Z";
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 32; viewbox-height: 32;
+        fill: #b7efe8;
+        commands: "M 7 22 L 22 7 L 25 10 L 10 25 Z";
+    }
+}
+
+export component Brand inherits HorizontalLayout {
+    in property <bool> expanded;
+    spacing:Measure.gap;
+    BrandMark { side: root.expanded ? 34px : 30px; }
+    if root.expanded: Text {
+        text: "Connecting Bridge";
+        color: Colors.text;
+        font-size: 24px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    if !root.expanded: VerticalLayout {
+        alignment:center;spacing:0px;
+        Text { text:"Connecting";color:Colors.text;font-size:13px;font-weight:700;height:17px; }
+        Text { text:"Bridge";color:Colors.text;font-size:13px;font-weight:700;height:17px; }
+    }
+}
+
+export component NavButton inherits Action {
+    in property <string> glyph;
+    in property <bool> selected;
+    in property <bool> show-label:false;
+    Tooltip { TipBox{text:root.label;} }
+    width: show-label?116px:Measure.control;
+    height:Measure.control;
+    background:root.selected?Colors.active:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+    Icon { x:root.show-label?12px:0px;y:0px;width:root.show-label?18px:parent.width;height:100%;text:root.glyph;ink:!root.enabled?Colors.disabled:root.selected||root.hover?Colors.blue:Colors.secondary; }
+    if root.show-label: Text {
+        x:38px;y:0px;height:100%;width:parent.width - 42px;
+        text:root.label;vertical-alignment:center;overflow:elide;
+        font-size:13px;font-weight:root.selected?700:400;color:!root.enabled?Colors.disabled:root.selected?Colors.blue:Colors.text;
+    }
+}
+
+export component IconButton inherits Action {
+    in property <string> glyph;
+    in property <bool> danger;
+    in property <string> tip;
+    Tooltip { TipBox{text:root.tip==""?root.label:root.tip;} }
+    width:Measure.control;height:Measure.control;
+    background:transparent;
+    Icon {
+        width:100%;height:100%;
+        text:root.glyph;
+        ink:!root.enabled?Colors.disabled:root.danger?Colors.warning:root.hover||root.down||root.keyboard-focused?Colors.blue:Colors.secondary;
+    }
+}
+
+export component Panel inherits Rectangle {
+    background:Colors.surface;
+    border-width:1px;
+    border-color:Colors.line;
+}
+export component Divider inherits Rectangle { height:1px;background:Colors.line; }
+
+export component Item inherits Action {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> value;
+    in property <bool> choice;
+    in property <bool> selected;
+    label:title+" "+value;
+    height:Measure.row;
+    background:root.selected?Colors.active:!root.enabled?transparent:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+    Rectangle { x:0px;y:parent.height - 1px;width:100%;height:1px;background:Colors.line; }
+    HorizontalLayout {
+        padding-left:Measure.field-padding;padding-right:Measure.field-padding;spacing:Measure.gap;
+        Icon { text:root.glyph;width:20px;ink:root.enabled?Colors.blue:Colors.disabled; }
+        Text {
+            text:root.title;color:!root.enabled?Colors.disabled:root.choice?Colors.text:Colors.secondary;
+            vertical-alignment:center;overflow:elide;wrap:root.choice?word-wrap:no-wrap;
+            horizontal-stretch:root.value==""?1:0;
+        }
+        Text {
+            text:root.value;color:root.enabled?Colors.text:Colors.disabled;font-weight:700;
+            overflow:elide;horizontal-stretch:root.value==""?0:1;horizontal-alignment:right;vertical-alignment:center;
+        }
+        Icon {
+            width:16px;font-size:16px;
+            ink:root.choice?Colors.blue:Colors.secondary;
+            text:root.choice?(root.selected?"check":""):(root.enabled?"chevron-right":"lock");
+        }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[string]> choices;
+    in-out property <int> choice;
+    in property <bool> enabled:true;
+    in property <bool> compact:false;
+    in property <bool> read-only-highlight:false;
+    // Для сохранённых настроек визуальное состояние меняется только после подтверждения Rust.
+    in property <bool> commit-on-click:true;
+    callback selected(int);
+    private property <bool> pointer-focus:false;
+    private property <bool> focus-visible:true;
+    public function select-choice(i:int) {
+        if(root.enabled&&i>=0&&i<root.choices.length&&root.choice!=i){
+            if(root.commit-on-click){root.choice=i;}
+            root.selected(i);
+        }
+    }
+    forward-focus:nav-focus;
+    nav-focus:=FocusScope {
+        width:0px;enabled:root.enabled;
+        key-pressed(event)=>{
+            root.focus-visible=true;
+            if(event.text==Key.LeftArrow){root.select-choice(max(0,root.choice - 1));return accept;}
+            if(event.text==Key.RightArrow){root.select-choice(min(root.choices.length - 1,root.choice+1));return accept;}
+            if(event.text==Key.Home){root.select-choice(0);return accept;}
+            if(event.text==Key.End){root.select-choice(root.choices.length - 1);return accept;}
+            return reject;
+        }
+        focus-changed-event=>{if(self.has-focus){root.focus-visible=!root.pointer-focus;}}
+    }
+    height:compact?32px:Measure.control;
+    border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
+    private property <length> gap:Measure.inset;
+    private property <int> count:max(1,root.choices.length);
+    // Padding and every gap are equal, including the two edges. Shared
+    // rounded boundaries avoid cumulative drift on indivisible widths.
+    private property <length> step:max(0px,(root.width - root.gap)/root.count);
+    public pure function cell-left(i:int)->length {
+        return root.gap+round(i*root.step/1px)*1px;
+    }
+    public pure function cell-right(i:int)->length {
+        return round((i+1)*root.step/1px)*1px;
+    }
+    public pure function cell-width(i:int)->length {
+        return max(0px,root.cell-right(i) - root.cell-left(i));
+    }
+    out property <bool> geometry-valid:root.choices.length>0&&root.height>2*root.gap
+        && abs(root.cell-left(0) - root.gap)<0.01px
+        && abs(root.width - root.cell-right(root.count - 1) - root.gap)<1px
+        && (root.count<2||abs(root.cell-left(1) - root.cell-right(0) - root.gap)<0.01px)
+        && root.cell-width(0)>0px;
+    // Each segment paints its own selected fill in a single place. An
+    // unselected hover changes only its ink, never imitates a selection.
+    for option[i] in root.choices: choice-hit:=Action {
+        x:root.cell-left(i);y:root.gap;
+        width:root.cell-width(i);height:max(0px,root.height - 2*root.gap);
+        label:option;enabled:root.enabled;keyboard-enabled:false;
+        accessible-role:radio-button;accessible-checked:root.choice==i;
+        background:root.choice==i?(root.enabled||root.read-only-highlight?Colors.active:Colors.subtle):transparent;
+        Text {
+            x:0px;y:0px;width:100%;height:100%;text:option;
+            color:root.choice==i&&(root.enabled||root.read-only-highlight)?Colors.blue:!root.enabled?Colors.disabled:choice-hit.hover||choice-hit.down?Colors.blue:Colors.text;
+            horizontal-alignment:center;vertical-alignment:center;
+            font-size:root.compact?12px:13px;font-weight:root.choice==i?700:400;overflow:elide;
+        }
+        clicked=>{root.pointer-focus=true;root.focus-visible=false;nav-focus.focus();root.pointer-focus=false;root.select-choice(i);}
+    }
+    if nav-focus.has-focus&&root.focus-visible&&root.enabled&&root.choice>=0: Rectangle {
+        x:root.cell-left(root.choice);y:root.gap;
+        width:root.cell-width(root.choice);height:parent.height - 2*root.gap;
+        border-width:Measure.focus-width;border-color:Colors.blue;
+    }
+}
+
+export component Toggle inherits Action {
+    in-out property <bool> checked;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> commit-on-click:true;
+    callback toggled();
+    label:title;accessible-role:checkbox;accessible-checked:checked;
+    accessible-description:description;
+    height:root.description==""?Measure.primary:64px;
+    own-focus-indicator:true;
+    private property <length> control-padding:Measure.field-padding;
+    private property <length> track-x:max(control-padding,root.width - control-padding - Measure.toggle-w);
+    // Вся строка кликабельна, фокус клавиатуры принадлежит самому контролу.
+    background:root.title!=""&&root.enabled&&root.hover?Colors.hover:transparent;
+    if root.title!="": VerticalLayout {
+        x:root.control-padding;y:0px;height:100%;width:max(0px,root.track-x - root.control-padding - Measure.field-padding);
+        alignment:center;spacing:Measure.micro;
+        Text {text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:14px;}
+        if root.description!="": Text {text:root.description;color:root.enabled?Colors.secondary:Colors.disabled;wrap:word-wrap;font-size:12px;overflow:elide;}
+    }
+    if root.keyboard-focused: Rectangle {
+        x:root.track-x - 4px;y:(root.height - Measure.toggle-h)/2 - 4px;
+        width:Measure.toggle-w + 8px;height:Measure.toggle-h + 8px;
+        border-width:Measure.focus-width;border-color:Colors.blue;
+    }
+    out property <length> track-center-y:track.y+track.height/2;
+    track:=Rectangle {
+        x:root.track-x;y:(parent.height - Measure.toggle-h)/2;
+        width:Measure.toggle-w;height:Measure.toggle-h;border-width:1px;
+        border-color:!root.enabled?Colors.line:root.checked?Colors.blue:Colors.outline;
+        background:!root.enabled?Colors.subtle:root.checked?Colors.active:root.down?Colors.subtle:Colors.surface;
+        Rectangle {
+            x:root.checked?parent.width - self.width - Measure.inset:Measure.inset;y:(parent.height - self.height)/2;
+            width:Measure.toggle-thumb;height:Measure.toggle-thumb;background:!root.enabled?Colors.disabled:root.checked?Colors.blue:Colors.secondary;
+            animate x{duration:180ms;easing:cubic-bezier(0.20,0.75,0.30,1.0);}
+            if root.checked:Rectangle { x:(parent.width - 2px)/2;y:4px;width:2px;height:8px;background:Colors.on-accent; }
+            if !root.checked:Rectangle { x:4px;y:4px;width:8px;height:8px;border-radius:4px;border-width:1.5px;border-color:Colors.surface; }
+        }
+    }
+    clicked=>{if(root.commit-on-click){root.checked=!root.checked;}root.toggled();}
+}
+
+export component PowerButton inherits Action {
+    in property <string> text;
+    label:text;height:Measure.primary;focus-color:Colors.on-accent;
+    Path {
+        width:100%;height:100%;viewbox-width:root.width/1px;viewbox-height:root.height/1px;fit:fill;
+        fill:!root.enabled?Colors.disabled:root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue;
+        commands:"M0 0 L\{root.width/1px} 0 L\{root.width/1px} \{(root.height - 12px)/1px} L\{(root.width - 12px)/1px} \{root.height/1px} L0 \{root.height/1px} Z";
+    }
+    Icon {x:12px;y:(parent.height - 24px)/2;width:24px;height:24px;text:"power";font-size:24px;ink:Colors.on-accent;}
+    Text { x:44px;y:0px;width:parent.width - 56px;height:100%;text:root.text;vertical-alignment:center;font-weight:700;color:Colors.on-accent;overflow:elide;font-size:14px; }
+}
+// Текст может быть шире видимой области, но никогда не влияет на размеры формы.
+// Сдвигаем только редактор по положению курсора; рамка и кнопки остаются неподвижны.
+export component ClippedEditor inherits Rectangle {
+    in-out property <string> text <=> editor.text;
+    in property <string> hint;
+    in property <string> label;
+    in property <InputType> input-type: InputType.text;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    out property <bool> has-focus: editor.has-focus;
+    callback edited();
+    min-width: 0px;
+    clip: true;
+    forward-focus: editor;
+    private property <length> offset: 0px;
+
+    if root.text == "": Text {
+        x:0px;y:0px;width:parent.width;height:parent.height;
+        text:root.hint;color:Colors.secondary;font-size:13px;
+        horizontal-alignment:left;vertical-alignment:center;overflow:elide;
+        accessible-role: none;
+    }
+    editor := TextInput {
+        width: max(parent.width, self.preferred-width + self.text-cursor-width);
+        height: parent.height; y: 0px;
+        x: -min(max(0px, root.offset), max(0px, self.width - parent.width));
+        single-line: true; color: Colors.text; font-size: root.font-size;
+        input-type: root.input-type;
+        vertical-alignment: center; enabled: root.enabled;
+        accessible-label: root.label;
+        cursor-position-changed(position) => {
+            if (position.x < -self.x) {
+                root.offset = position.x;
+            } else if (position.x + self.text-cursor-width > -self.x + root.width) {
+                root.offset = position.x + self.text-cursor-width - root.width;
+            }
+        }
+        edited => { root.edited(); }
+    }
+}
+
+export component Pill inherits Action {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> prominent;
+    in property <bool> danger;
+    in property <string> tip;
+    Tooltip { TipBox{text:root.tip==""?root.text:root.tip;} }
+    label:text;height:Measure.control;
+    focus-color:root.prominent?Colors.on-accent:Colors.blue;
+    border-width:root.prominent || !root.enabled ? 0px : 1px;
+    border-color:!root.enabled?Colors.line:root.prominent?Colors.blue:root.primary?Colors.blue:Colors.outline;
+    background:!root.enabled?Colors.surface:root.prominent?(root.down?Colors.blue.with-alpha(0.82):root.hover?Colors.blue.with-alpha(0.92):Colors.blue):root.down?Colors.subtle:root.hover?Colors.hover:root.primary?Colors.active:Colors.canvas;
+    Text {
+        x:Measure.inset;y:0px;width:max(0px,parent.width - 2*Measure.inset);height:100%;
+        text:root.text;color:!root.enabled?Colors.disabled:root.danger?Colors.warning:root.prominent?Colors.on-accent:root.primary||root.prominent?Colors.blue:Colors.text;
+        font-size:13px;font-weight:root.primary||root.prominent?700:400;
+        vertical-alignment:center;horizontal-alignment:center;overflow:elide;
+    }
+}
+
+export component FormFooter inherits VerticalLayout {
+    in property <bool> wide;
+    spacing:Measure.gap;
+    Divider{}
+    HorizontalLayout {
+        spacing:Measure.gap;
+        if root.wide:Rectangle{horizontal-stretch:1;}
+        @children
+    }
+}
+
+export component FormField inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> secret;
+    in property <bool> enabled:true;
+    callback paste();
+    callback copy();
+    in-out property <string> value <=> viewport.text;
+    in-out property <bool> show;
+    // Диагностика геометрии, используемая smoke-test с длинной тестовой строкой.
+    out property <bool> content-bounded: body.width <= root.width
+        && viewport.x >= 0px && viewport.width >= 1px
+        && viewport.x + viewport.width <= body.width - (root.secret ? 84px : 0px);
+    min-width: 0px;
+    spacing:Measure.inset;
+    height:root.secret?68px:64px;
+    HorizontalLayout {
+        height:root.secret?24px:20px;
+        spacing:Measure.inset;
+        Text {
+            text:root.title;color:Colors.secondary;font-size:13px;
+            vertical-alignment:center;overflow:elide;horizontal-stretch:1;
+        }
+        // Вставка явно подписана и вынесена из поля: она заменяет черновик.
+        if root.secret: Action {
+            width:88px;height:24px;
+            label:"Вставить из буфера";enabled:root.enabled;
+            background:self.down?Colors.subtle:self.hover?Colors.hover:transparent;
+            HorizontalLayout {
+                padding-left:Measure.inset;padding-right:Measure.inset;spacing:Measure.inset;
+                Icon { text:"clipboard";width:16px;font-size:16px;ink:Colors.blue; }
+                Text { text:"Вставить";color:Colors.blue;font-size:13px;vertical-alignment:center; }
+            }
+            clicked => { root.paste(); }
+        }
+    }
+    body := Rectangle {
+        min-width: 0px; clip: true;
+        background:Colors.surface;
+        border-width:viewport.has-focus?2px:1px;
+        border-color:viewport.has-focus?Colors.blue:Colors.outline;
+        // Фиксированные места под действия; ширина строки (в том числе маски)
+        // не участвует в расчёте полей или ширины окна.
+        viewport := ClippedEditor {
+            x: Measure.field-padding; y: 1px; height: max(0px, parent.height - 2px);
+            width: max(0px, parent.width - (root.secret ? 96px : 24px));
+            hint: root.hint;
+            label: root.title;
+            input-type: root.secret && !root.show ? password : text;
+            enabled: root.enabled;
+        }
+        if root.secret: IconButton {
+            x: parent.width - 80px; y: (parent.height - self.height) / 2;
+            width:36px;height:32px;
+            glyph: root.show ? "eye-off" : "eye";
+            label: root.show ? "Скрыть" : "Показать";
+            enabled: root.enabled;
+            clicked => { root.show = !root.show; }
+        }
+        if root.secret: IconButton {
+            x: parent.width - 40px; y: (parent.height - self.height) / 2;
+            width:36px;height:32px;
+            label: "Копировать ссылку"; glyph: "copy";
+            enabled: root.enabled && root.value != "";
+            clicked => { root.copy(); }
+        }
+    }
+}
+
+// Reserved gutter: the thumb never overlays text or clipped controls. The native
+// viewport retains wheel/touch scrolling and ListView's lazy delegates.
+component VerticalBar inherits Rectangle {
+    in property <length> extent;
+    in property <length> visible-extent;
+    in-out property <length> offset;
+    private property <length> maximum: max(0px, extent - visible-extent);
+    private property <length> thumb-height: min(root.height,max(24px,root.height * visible-extent/max(1px,extent)));
+    private property <length> travel: max(0px,root.height - root.thumb-height);
+    private property <length> thumb-y: maximum>0px?travel*max(0,min(1,-offset/maximum)):0px;
+    visible:maximum>0px;
+    width:Measure.scrollbar-gutter;
+    accessible-role:none;
+    Rectangle {
+        x:(parent.width - Measure.scrollbar-width)/2;y:0px;width:Measure.scrollbar-width;height:100%;background:Colors.subtle;
+        Rectangle {
+            x:0px;y:root.thumb-y;width:100%;height:root.thumb-height;
+            background:drag.pressed||drag.has-hover?Colors.blue:Colors.outline;
+        }
+    }
+    drag:=TouchArea {
+        property <length> start-offset;
+        property <length> start-y;
+        property <length> start-maximum;
+        mouse-cursor:root.maximum>0px?pointer:default;
+        pointer-event(event)=>{
+            if(event.kind==PointerEventKind.down && event.button==PointerEventButton.left){
+                if(self.mouse-y<root.thumb-y || self.mouse-y>root.thumb-y+root.thumb-height){
+                    root.offset=-max(0px,min(root.maximum,(self.mouse-y - root.thumb-height/2)*root.maximum/max(1px,root.travel)));
+                }
+                self.start-y=self.mouse-y;self.start-offset=root.offset;self.start-maximum=root.maximum;
+            }
+        }
+        moved=>{
+            if(self.pressed){
+                if(self.start-maximum!=root.maximum){self.start-y=self.mouse-y;self.start-offset=root.offset;self.start-maximum=root.maximum;}
+                root.offset=max(-root.maximum,min(0px,self.start-offset - (self.mouse-y - self.start-y)*root.maximum/max(1px,root.travel)));
+            }
+        }
+        scroll-event(event)=>{
+            if(event.delta-y!=0px){root.offset=max(-root.maximum,min(0px,root.offset+event.delta-y));return accept;}
+            return reject;
+        }
+    }
+}
+
+export component ScrollView inherits Rectangle {
+    min-width:0px;min-height:50px;horizontal-stretch:1;vertical-stretch:1;
+    in-out property <length> content-y <=> view.content-y;
+    out property <length> content-height <=> view.content-height;
+    out property <length> visible-height <=> view.visible-height;
+    out property <bool> layout-valid: view.x + view.width <= bar.x && bar.x + bar.width <= root.width;
+    view:=NativeScrollView {
+        x:0px;y:0px;width:max(0px,root.width - Measure.scrollbar-gutter);height:root.height;
+        horizontal-scrollbar-policy:always-off;vertical-scrollbar-policy:always-off;
+        content-width:self.width;
+        @children
+    }
+    bar:=VerticalBar {
+        x:root.width - self.width;y:0px;height:root.height;
+        extent:view.content-height;visible-extent:view.visible-height;offset<=>root.content-y;
+    }
+}
+
+// Keep the virtualized native ListView as a direct parent of each repeater.
+// The shared frame is separate because Slint requires a single direct 'for'.
+export component ListView inherits NativeListView {
+    x:0px;y:0px;
+    horizontal-scrollbar-policy:always-off;vertical-scrollbar-policy:always-off;
+    content-width:self.width;
+}
+export component ListFrame inherits Rectangle {
+    min-width:0px;min-height:50px;horizontal-stretch:1;vertical-stretch:1;
+    in-out property <length> content-y;
+    in property <length> content-height;
+    in property <length> visible-height;
+    @children
+    VerticalBar {
+        x:root.width - self.width;y:0px;height:root.height;
+        extent:root.content-height;visible-extent:root.visible-height;offset<=>root.content-y;
+    }
+}
+
+// One explicit selection control; changing the mouse wheel over a form does
+// not change settings. Arrow keys move the pending choice; Enter commits.
+export component Select inherits Action {
+    in property <[string]> model;
+    in-out property <int> current-index:0;
+    in property <bool> commit-on-select:true;
+    callback selected(int);
+    private property <int> pending:root.current-index;
+    private property <bool> expanded;
+    label:root.current-index>=0&&root.current-index<root.model.length?root.model[root.current-index]:"Выбрать";
+    accessible-role:combobox;
+    accessible-expandable:true;
+    accessible-expanded:root.expanded;
+    accessible-value:root.label;
+    accessible-action-expand=>{root.open();}
+    height:Measure.control;min-width:0px;horizontal-stretch:1;
+    background:!root.enabled?Colors.surface:root.down?Colors.subtle:root.hover?Colors.hover:Colors.surface;
+    border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
+    public function open() {
+        if(root.enabled&&root.model.length>0){
+            root.pending=max(0,min(root.model.length - 1,root.current-index));
+            popup.show();
+        }
+    }
+    public function choose(i:int) {
+        if(root.enabled&&i>=0&&i<root.model.length&&i!=root.current-index){
+            if(root.commit-on-select){root.current-index=i;}
+            root.selected(i);
+        }
+        popup.close();
+    }
+    clicked=>{root.open();}
+    HorizontalLayout {
+        padding-left:Measure.field-padding;padding-right:Measure.field-padding;spacing:Measure.gap;
+        Text {text:root.label;color:root.enabled?Colors.text:Colors.disabled;font-size:13px;overflow:elide;vertical-alignment:center;horizontal-stretch:1;min-width:0px;}
+        Icon {width:16px;height:16px;cross-axis-self-alignment:center;text:"chevron-down";font-size:16px;ink:root.enabled?Colors.secondary:Colors.disabled;}
+    }
+    popup:=PopupWindow {
+        x:0px;y:root.height+2px;width:root.width;height:root.model.length*36px+8px;
+        close-policy:close-on-click-outside;forward-focus:popup-focus;
+        popup-focus:=FocusScope {
+            focus-changed-event=>{root.expanded=self.has-focus;}
+            key-pressed(event)=>{
+                if(event.text==Key.UpArrow){root.pending=max(0,root.pending - 1);return accept;}
+                if(event.text==Key.DownArrow){root.pending=min(root.model.length - 1,root.pending+1);return accept;}
+                if(event.text==Key.Home){root.pending=0;return accept;}
+                if(event.text==Key.End){root.pending=root.model.length - 1;return accept;}
+                if(event.text==Key.Return||event.text==Key.Space){root.choose(root.pending);return accept;}
+                if(event.text==Key.Escape){popup.close();return accept;}
+                return reject;
+            }
+            Rectangle {
+                background:Colors.canvas;border-width:1px;border-color:Colors.outline;
+                VerticalLayout {
+                    padding:Measure.inset;spacing:0px;
+                    for name[i] in root.model:Action {
+                        label:name;height:36px;keyboard-enabled:false;
+                        accessible-role:radio-button;accessible-checked:i==root.current-index;
+                        background:i==root.pending?Colors.active:Colors.canvas;
+                        changed hover=>{if(self.hover){root.pending=i;}}
+                        HorizontalLayout {
+                            padding-left:Measure.gap;padding-right:Measure.gap;spacing:Measure.gap;
+                            Text {text:name;vertical-alignment:center;color:i==root.current-index?Colors.blue:Colors.text;font-weight:i==root.current-index?700:400;overflow:elide;horizontal-stretch:1;}
+                            Icon {width:16px;text:i==root.current-index?"check":"";ink:Colors.blue;font-size:16px;}
+                        }
+                        clicked=>{root.choose(i);}
+                    }
+                }
+            }
+        }
+    }
+}
+
+component CaptionButton inherits Action {
+    in property <string> kind;
+    in property <bool> restore;
+    width: Measure.caption-button;
+    height: Measure.caption;
+    background: root.kind == "close" && root.enabled && (root.hover || root.down) ? Colors.warning : root.down ? Colors.subtle : root.hover ? Colors.hover : transparent;
+    Path {
+        x: (parent.width - 10px) / 2;
+        y: (parent.height - 10px) / 2;
+        width: 10px; height: 10px;
+        viewbox-width: 10; viewbox-height: 10;
+        stroke: root.kind == "close" && (root.hover || root.down) ? Colors.on-accent : Colors.text;
+        stroke-width: 1.2px;
+        fill: transparent;
+        commands: root.kind == "minimize" ? "M 1 5 L 9 5" :
+            root.kind == "maximize" && root.restore ? "M 3 1 L 9 1 L 9 7 L 7 7 M 1 3 L 7 3 L 7 9 L 1 9 Z" :
+            root.kind == "maximize" ? "M 1.5 1.5 L 8.5 1.5 L 8.5 8.5 L 1.5 8.5 Z" :
+            "M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5";
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    height: Measure.caption;
+    background: Colors.canvas;
+    HorizontalLayout {
+        spacing: 0px;
+        WindowMoveArea {
+            horizontal-stretch: 1;
+            TouchArea {
+                double-clicked => { root.toggle-maximize(); }
+            }
+        }
+        CaptionButton { kind: "minimize"; label: "Свернуть"; clicked => { root.minimize(); } }
+        CaptionButton { kind: "maximize"; restore: root.maximized; label: root.maximized ? "Восстановить" : "Развернуть"; clicked => { root.toggle-maximize(); } }
+        CaptionButton { kind: "close"; label: "Закрыть"; clicked => { root.close(); } }
+    }
+    Rectangle { y: parent.height - 1px; width: 100%; height: 1px; background: Colors.line; }
+}
+
+export component SizeGrip inherits Rectangle {
+    width: Measure.resize-grip;
+    height: Measure.resize-grip;
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: Colors.secondary;
+        stroke-width: 1.2px;
+        fill: transparent;
+        commands: "M 6 15 L 15 6 M 10 15 L 15 10 M 14 15 L 15 14";
+    }
+}

@@ -9,6 +9,7 @@ obj/
 
 ## Build outputs / publishes
 artifacts/
+experiments/target/
 **/bin/Release/**/publish/
 **/bin/Debug/**/publish/
 **/bin/Release/**/win-*/publish/
