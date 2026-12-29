@@ -89,13 +89,6 @@ Source: "{#PublishDir}\xray-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\wintun.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#PublishDir}\*.pdb"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
-[InstallDelete]
-; Только стандартные общие ярлыки прежнего варианта этой же установки.
-Type: files; Name: "{commonprograms}\{#PreviousName}\{#PreviousName}.lnk"; Check: SwitchingClient
-Type: files; Name: "{commonprograms}\{#PreviousName}\Uninstall {#PreviousName}.lnk"; Check: SwitchingClient
-Type: dirifempty; Name: "{commonprograms}\{#PreviousName}"; Check: SwitchingClient
-Type: files; Name: "{commondesktop}\{#PreviousName}.lnk"; Check: SwitchingClient
-
 [Icons]
 ; Ярлыки — для всех пользователей: программа и служба ставятся на машину, а при UAC от другого администратора
 ; личные папки установщика — это профиль администратора, а не того, кто будет пользоваться VPN.
@@ -373,15 +366,73 @@ end;
 
 { ---------- Установка ---------- }
 
-function SwitchingClient(): Boolean;
 var
-  Key, Name, InstallPath: String;
+  MigrateShortcuts: Boolean;
+
+function HasExistingInstallation(): Boolean;
+var
+  Key, IconGroup, InstallPath: String;
 begin
   Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2D610D2-2A69-4D7A-9B06-6C0B4E5F5C87}_is1';
+  { DisplayName локализован. Повторная установка тоже должна убрать оставшиеся дубликаты. }
   Result := RegQueryStringValue(HKLM, Key, 'Inno Setup: App Path', InstallPath)
     and (CompareText(InstallPath, ExpandConstant('{app}')) = 0)
-    and RegQueryStringValue(HKLM, Key, 'DisplayName', Name)
-    and ((Name = '{#PreviousName}') or (Pos('{#PreviousName} ', Name) = 1));
+    and RegQueryStringValue(HKLM, Key, 'Inno Setup: Icon Group', IconGroup)
+    and ((CompareText(IconGroup, '{#PreviousName}') = 0) or (CompareText(IconGroup, '{#MyAppName}') = 0));
+end;
+
+function IsReparsePoint(const Path: String): Boolean;
+var
+  Find: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Path, Find) then
+  begin
+    Result := (Find.Attributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
+    FindClose(Find);
+  end;
+end;
+
+function RemoveOldShortcut(const Path, ExpectedTarget: String): Boolean;
+var
+  Shell, Shortcut: Variant;
+  Target, Args: String;
+begin
+  Result := False;
+  if not FileExists(Path) or IsReparsePoint(Path) then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(Path);
+    Target := Shortcut.TargetPath;
+    Args := Shortcut.Arguments;
+    if (CompareText(Target, ExpectedTarget) = 0) and (Args = '') then
+    begin
+      Result := DeleteFile(Path);
+      if not Result then
+        Log('Could not delete old shortcut: ' + Path);
+    end;
+  except
+    Log('Could not check old shortcut: ' + Path + ' ' + GetExceptionMessage());
+  end;
+end;
+
+procedure RemoveOldShortcuts();
+var
+  Group, Client: String;
+  Removed: Boolean;
+begin
+  Group := ExpandConstant('{commonprograms}\{#PreviousName}');
+  Client := ExpandConstant('{app}\{#MyAppExeName}');
+  if DirExists(Group) and not IsReparsePoint(Group) then
+  begin
+    Removed := RemoveOldShortcut(Group + '\{#PreviousName}.lnk', Client);
+    if RemoveOldShortcut(Group + '\Uninstall {#PreviousName}.lnk', ExpandConstant('{uninstallexe}')) then
+      Removed := True;
+    if Removed then
+      RemoveDir(Group);  { Только пустая папка. }
+  end;
+  RemoveOldShortcut(ExpandConstant('{commondesktop}\{#PreviousName}.lnk'), Client);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -415,8 +466,14 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  { Проверяем запись до её замены, удаляем дубликаты после создания новых ярлыков. }
+  if CurStep = ssInstall then
+    MigrateShortcuts := HasExistingInstallation();
   if CurStep <> ssPostInstall then
     Exit;
+
+  if MigrateShortcuts then
+    RemoveOldShortcuts();
 
   if not RegisterNothingVpnService() then
     SuppressibleMsgBox('Не удалось зарегистрировать службу {#MyAppName}. Подключение будет недоступно; ' +
@@ -429,18 +486,6 @@ begin
 end;
 
 { ---------- Деинсталляция ---------- }
-
-function IsReparsePoint(const Path: String): Boolean;
-var
-  Find: TFindRec;
-begin
-  Result := False;
-  if FindFirst(Path, Find) then
-  begin
-    Result := (Find.Attributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
-    FindClose(Find);
-  end;
-end;
 
 { Удаление каталога с правами администратора: ссылку удаляем саму, не заходя внутрь (дополнительно к RedirectionGuard). }
 procedure DeleteDirectorySafely(const Path: String);

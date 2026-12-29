@@ -41,11 +41,17 @@ function Assert-DesktopIdentity {
     $programs = [Environment]::GetFolderPath('CommonPrograms')
     $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
     $client = Join-Path $installed 'NothingVpn.Desktop.Wpf.exe'
+    $installedGroup = Get-ItemPropertyValue -LiteralPath $uninstallKey -Name 'Inno Setup: Icon Group'
+    if ($installedGroup -cne $brand) { throw "Unexpected Inno shortcut group: $installedGroup" }
     $shell = New-Object -ComObject WScript.Shell
     foreach ($link in @((Join-Path $programs "$brand\$brand.lnk"), (Join-Path $desktop "$brand.lnk"))) {
         if (-not (Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $client) {
             throw "Wrong shortcut or target: $link"
         }
+    }
+    $uninstallLink = Join-Path $programs "$brand\Uninstall $brand.lnk"
+    if (-not (Test-Path -LiteralPath $uninstallLink) -or $shell.CreateShortcut($uninstallLink).TargetPath -ne (Join-Path $installed 'unins000.exe')) {
+        throw "Wrong uninstall shortcut or target: $uninstallLink"
     }
     foreach ($link in @((Join-Path $programs "$old\$old.lnk"), (Join-Path $desktop "$old.lnk"), (Join-Path $programs "$old\Uninstall $old.lnk"))) {
         if (Test-Path -LiteralPath $link) { throw "Duplicate shortcut: $link" }
@@ -95,6 +101,18 @@ function Install-And-Check {
 try {
     Install-And-Check $dotnet 'dotnet-baseline'
     Install-And-Check $rust 'rust-upgrade'
+    # Reproduce an earlier Rust upgrade that left the old shortcuts behind.
+    $programs = [Environment]::GetFolderPath('CommonPrograms')
+    $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+    $oldGroup = Join-Path $programs 'Nothing VPN'
+    New-Item -ItemType Directory -Force -Path $oldGroup | Out-Null
+    Copy-Item -LiteralPath (Join-Path $programs 'nothing\nothing.lnk') -Destination (Join-Path $oldGroup 'Nothing VPN.lnk')
+    Copy-Item -LiteralPath (Join-Path $programs 'nothing\Uninstall nothing.lnk') -Destination (Join-Path $oldGroup 'Uninstall Nothing VPN.lnk')
+    Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination (Join-Path $desktop 'Nothing VPN.lnk')
+    $customLink = Join-Path $oldGroup 'Custom.lnk'
+    Copy-Item -LiteralPath (Join-Path $desktop 'nothing.lnk') -Destination $customLink
+    Install-And-Check $rust 'rust-repair'
+    if (-not (Test-Path -LiteralPath $customLink)) { throw 'Removed a custom shortcut' }
     Install-And-Check $dotnet 'dotnet-rollback'
     $uninstaller = Join-Path $installed 'unins000.exe'
     $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$(Join-Path $logs 'uninstall.log')`"") -PassThru -Wait
