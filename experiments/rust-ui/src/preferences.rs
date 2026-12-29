@@ -1,5 +1,5 @@
 use crate::{
-    Entry, Journal, Library, Options, Preview, RuleRow, discovery,
+    AppRow, Journal, Library, Options, Preview, RuleRow, app_identity, discovery,
     journal::event,
     native::{self, FileKind},
 };
@@ -7,7 +7,8 @@ use nothing_vpn_storage::{
     AppState, CloseBehavior, Detour, DnsMode, DomainException, Error, LogLevel, Result, RuleAction,
     Store, TunStack,
 };
-use slint::{ComponentHandle, Model, SharedString};
+use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use std::collections::HashMap;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -29,13 +30,64 @@ const LEVELS: [LogLevel; 7] = [
     LogLevel::Panic,
 ];
 
+fn app_row(path: &str, identity: app_identity::Identity, resolved: bool) -> AppRow {
+    let has_icon = identity.rgba.is_some();
+    let icon = identity
+        .rgba
+        .map(|pixels| {
+            Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &pixels,
+                app_identity::SIDE,
+                app_identity::SIDE,
+            ))
+        })
+        .unwrap_or_default();
+    AppRow {
+        title: identity.name.into(),
+        detail: path.into(),
+        icon,
+        has_icon,
+        resolved,
+    }
+}
+
+fn fallback_row(path: &str, title: &str) -> AppRow {
+    app_row(
+        path,
+        app_identity::Identity {
+            name: if title.is_empty() {
+                app_identity::fallback(path)
+            } else {
+                title.into()
+            },
+            rgba: None,
+        },
+        false,
+    )
+}
+
 fn lists(o: &Options, s: &AppState) {
+    // Не выбрасываем уже загруженные иконки при редактировании других настроек.
+    let previous: HashMap<_, _> = o
+        .get_apps()
+        .iter()
+        .chain(o.get_candidates().iter())
+        .map(|row| (row.detail.to_string(), row))
+        .collect();
     let apps = s
         .tun_app_process_paths
         .iter()
-        .map(|p| SharedString::from(p.as_str()))
+        .map(|path| {
+            previous
+                .get(path)
+                .cloned()
+                .unwrap_or_else(|| fallback_row(path, ""))
+        })
         .collect::<Vec<_>>();
     o.set_apps(apps.as_slice().into());
+    if o.get_section() == 5 {
+        o.invoke_app_details();
+    }
     let domains = s
         .domain_exceptions
         .iter()
@@ -267,17 +319,33 @@ fn search(ui: &Preview, paths: Vec<String>, cancel: Arc<AtomicBool>, live: bool)
                     path: r"C:\Apps\Browser.exe".into(),
                 }]
             };
+            // Ресурсы приложений читаются только после команды поиска, вне UI-потока.
+            // Верхний предел расхода памяти для очень больших каталогов; сами пути не отбрасываем.
+            let rows = apps
+                .into_iter()
+                .enumerate()
+                .take_while(|_| !cancel.load(Ordering::Relaxed))
+                .map(|(i, app)| {
+                    let resolved = live && i < 512;
+                    let visual = if resolved {
+                        app_identity::describe(&app.path, &app.name)
+                    } else {
+                        app_identity::Identity {
+                            name: app.name,
+                            rgba: None,
+                        }
+                    };
+                    (app.path, visual, resolved)
+                })
+                .collect::<Vec<_>>();
             let _ = target.upgrade_in_event_loop(move |ui| {
                 if cancel.load(Ordering::Relaxed) || ui.get_quitting() {
                     return;
                 }
                 let o = ui.global::<Options>();
-                let entries: Vec<_> = apps
+                let entries: Vec<_> = rows
                     .into_iter()
-                    .map(|app| Entry {
-                        title: app.name.into(),
-                        detail: app.path.into(),
-                    })
+                    .map(|(path, visual, resolved)| app_row(&path, visual, resolved))
                     .collect();
                 o.set_candidates(entries.as_slice().into());
                 o.set_searching(false);
@@ -290,8 +358,90 @@ fn search(ui: &Preview, paths: Vec<String>, cancel: Arc<AtomicBool>, live: bool)
     }
 }
 
+fn enrich_selected(ui: &Preview, cancel: Arc<AtomicBool>) {
+    let o = ui.global::<Options>();
+    let paths = o
+        .get_apps()
+        .iter()
+        .filter(|row| !row.resolved)
+        .map(|row| (row.detail.to_string(), row.title.to_string()))
+        .collect::<Vec<_>>();
+    if paths.is_empty() {
+        return;
+    }
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("tun-app-details".into())
+        .spawn(move || {
+            let details: Vec<_> = paths
+                .into_iter()
+                .take_while(|_| !cancel.load(Ordering::Relaxed))
+                .map(|(path, title)| {
+                    let identity = app_identity::describe(&path, &title);
+                    (path, identity)
+                })
+                .collect();
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if cancel.load(Ordering::Relaxed) || ui.get_quitting() {
+                    return;
+                }
+                let o = ui.global::<Options>();
+                let mut details: HashMap<_, _> = details.into_iter().collect();
+                // При удалении/добавлении во время чтения используем только актуальные строки.
+                let rows: Vec<_> = o
+                    .get_apps()
+                    .iter()
+                    .map(|row| {
+                        if !row.resolved
+                            && let Some(identity) = details.remove(row.detail.as_str())
+                        {
+                            app_row(row.detail.as_str(), identity, true)
+                        } else {
+                            row
+                        }
+                    })
+                    .collect();
+                o.set_apps(rows.as_slice().into());
+            });
+        });
+}
+
+pub fn sample_app_rows(ui: &Preview) {
+    let o = ui.global::<Options>();
+    // Только для снимков: реальные ресурсы системного EXE, без чтения пользовательского списка.
+    let mut rows = vec![fallback_row(r"C:\Apps\Browser\Browser.exe", "Браузер")];
+    if let Ok(root) = std::env::var("SystemRoot") {
+        for path in [
+            format!(r"{root}\explorer.exe"),
+            format!(r"{root}\System32\notepad.exe"),
+        ] {
+            let identity = app_identity::describe(&path, "");
+            rows.push(app_row(&path, identity, true));
+        }
+    }
+    rows.push(fallback_row(
+        r"C:\Very long application directory\Tools\Network Assistant\NetworkAssistant.exe",
+        "Network Assistant",
+    ));
+    o.set_apps(rows.as_slice().into());
+}
+
 pub fn bind(ui: &Preview, store: Arc<Store>, initial: &AppState, live: bool) {
     load(ui, initial);
+    let details_cancel = std::cell::RefCell::new(Arc::new(AtomicBool::new(false)));
+    let weak_details = ui.as_weak();
+    ui.global::<Options>().on_app_details(move || {
+        let Some(ui) = weak_details.upgrade() else {
+            return;
+        };
+        if !live || ui.get_page() != 2 || ui.get_quitting() {
+            return;
+        }
+        details_cancel.borrow().store(true, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        details_cancel.replace(cancel.clone());
+        enrich_selected(&ui, cancel);
+    });
     let target = ui.as_weak();
     ui.global::<Options>().on_filter_apps(move || {
         let Some(ui) = target.upgrade() else { return };

@@ -1,5 +1,5 @@
 import { Field, Library } from "library.slint";
-import { Colors } from "controls.slint";
+import { Colors, Toggle } from "controls.slint";
 
 // Синтетическая проверка размеров и действий через --smoke-test, без реального буфера, хранилища и VPN.
 export component FieldCheck inherits Window {
@@ -21,5 +21,25 @@ export component FieldCheck inherits Window {
         padding-left: 20px; padding-right: 20px;
         padding-top: 20px; padding-bottom: 20px;
         field := Field { title: "Адрес подписки"; hint: "https://…"; secret: true; value<=>Library.link; }
+    }
+}
+
+// Настоящие переключатели: проверяем, что клик не рисует рамку вокруг всей строки,
+// а фокус с клавиатуры не теряется.
+export component ToggleCheck inherits Window {
+    preferred-width:360px;preferred-height:140px;min-width:300px;
+    background:Colors.canvas;
+    default-font-family:"IBM Plex Sans";
+    in-out property <bool> dark<=>Colors.dark;
+    out property <bool> first-checked:first.checked;
+    out property <bool> first-focused:first.keyboard-focused;
+    out property <bool> second-checked:second.checked;
+    out property <bool> second-focused:second.keyboard-focused;
+    out property <length> first-x:first.x + 24px;
+    out property <length> first-y:first.y + first.height/2;
+    VerticalLayout {
+        padding:20px;spacing:8px;
+        first:=Toggle { title:"Тёмная тема"; }
+        second:=Toggle { title:"При закрытии сворачивать в трей"; }
     }
 }

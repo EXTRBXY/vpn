@@ -101,6 +101,10 @@ export component Action inherits Rectangle {
     in property <bool> enabled:true;
     in property <bool> keyboard-enabled:true;
     in property <color> focus-color:Colors.blue;
+    in property <bool> own-focus-indicator:false;
+    out property <bool> keyboard-focused:keyboard.has-focus && root.enabled && root.focus-visible;
+    private property <bool> focus-visible:true;
+    private property <bool> pointer-focus:false;
     out property <bool> hover:touch.has-hover && enabled;
     out property <bool> down:(touch.pressed || key-held) && enabled;
     private property <bool> key-held:false;
@@ -114,12 +118,19 @@ export component Action inherits Rectangle {
     touch:=TouchArea {
         enabled:root.enabled;
         mouse-cursor:root.enabled?pointer:default;
-        clicked=>{if(root.keyboard-enabled){keyboard.focus();}root.clicked();}
+        clicked=>{
+            if(root.keyboard-enabled){
+                root.pointer-focus=true;root.focus-visible=false;
+                keyboard.focus();root.pointer-focus=false;
+            }
+            root.clicked();
+        }
     }
     keyboard:=FocusScope {
         width:0px;
         enabled:root.enabled&&root.keyboard-enabled;
         key-pressed(event)=>{
+            root.focus-visible=true;
             if(event.text==Key.Space||event.text==Key.Return){if(!event.repeat){root.key-held=true;}return accept;}
             return reject;
         }
@@ -127,9 +138,9 @@ export component Action inherits Rectangle {
             if(event.text==Key.Space||event.text==Key.Return){if(root.key-held){root.key-held=false;root.clicked();}return accept;}
             return reject;
         }
-        focus-changed-event=>{if(!self.has-focus){root.key-held=false;}}
+        focus-changed-event=>{if(!self.has-focus){root.key-held=false;}else{root.focus-visible=!root.pointer-focus;}}
     }
-    if keyboard.has-focus&&root.enabled: Rectangle {
+    if root.keyboard-focused&&!root.own-focus-indicator: Rectangle {
         x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
         border-width:Measure.focus-width;border-color:root.focus-color;
     }
@@ -215,6 +226,8 @@ export component Segmented inherits Rectangle {
     // Для сохранённых настроек визуальное состояние меняется только после подтверждения Rust.
     in property <bool> commit-on-click:true;
     callback selected(int);
+    private property <bool> pointer-focus:false;
+    private property <bool> focus-visible:true;
     public function select-choice(i:int) {
         if(root.enabled&&i>=0&&i<root.choices.length&&root.choice!=i){
             if(root.commit-on-click){root.choice=i;}
@@ -225,12 +238,14 @@ export component Segmented inherits Rectangle {
     nav-focus:=FocusScope {
         width:0px;enabled:root.enabled;
         key-pressed(event)=>{
+            root.focus-visible=true;
             if(event.text==Key.LeftArrow){root.select-choice(max(0,root.choice - 1));return accept;}
             if(event.text==Key.RightArrow){root.select-choice(min(root.choices.length - 1,root.choice+1));return accept;}
             if(event.text==Key.Home){root.select-choice(0);return accept;}
             if(event.text==Key.End){root.select-choice(root.choices.length - 1);return accept;}
             return reject;
         }
+        focus-changed-event=>{if(self.has-focus){root.focus-visible=!root.pointer-focus;}}
     }
     height:compact?32px:Measure.control;
     border-width:1px;border-color:root.enabled?Colors.outline:Colors.line;
@@ -256,10 +271,10 @@ export component Segmented inherits Rectangle {
             color:root.choice==i&&(root.enabled||root.read-only-highlight)?Colors.blue:!root.enabled?Colors.disabled:Colors.text;horizontal-alignment:center;vertical-alignment:center;
             font-size:root.compact?12px:13px;font-weight:root.choice==i?700:400;overflow:elide;
         }
-        clicked=>{nav-focus.focus();root.select-choice(i);}
+        clicked=>{root.pointer-focus=true;root.focus-visible=false;nav-focus.focus();root.pointer-focus=false;root.select-choice(i);}
     }
-    if nav-focus.has-focus&&root.enabled&&root.choice>=0: Rectangle {
-        x:root.choice*root.pitch+1px;y:1px;width:root.pitch - 2px;height:parent.height - 2px;
+    if nav-focus.has-focus&&root.focus-visible&&root.enabled&&root.choice>=0: Rectangle {
+        x:root.choice*root.pitch+2px;y:2px;width:max(0px,root.pitch - 4px);height:parent.height - 4px;
         border-width:Measure.focus-width;border-color:Colors.blue;
     }
 }
@@ -271,15 +286,25 @@ export component Toggle inherits Action {
     callback toggled();
     label:title;accessible-role:checkbox;accessible-checked:checked;
     height:Measure.primary;
-    Text {
-        x:0px;y:0px;height:100%;width:parent.width - Measure.toggle-w - 16px;
+    own-focus-indicator:true;
+    private property <length> control-padding:12px;
+    private property <length> track-x:max(control-padding,root.width - control-padding - Measure.toggle-w);
+    // Вся строка кликабельна, фокус клавиатуры принадлежит самому контролу.
+    background:root.enabled&&root.hover?Colors.hover:transparent;
+    if root.title!="": Text {
+        x:root.control-padding;y:0px;height:100%;width:max(0px,root.track-x - root.control-padding - 12px);
         text:root.title;color:root.enabled?Colors.text:Colors.disabled;vertical-alignment:center;wrap:word-wrap;overflow:elide;font-size:13px;
     }
+    if root.keyboard-focused: Rectangle {
+        x:root.track-x - 4px;y:(root.height - Measure.toggle-h)/2 - 4px;
+        width:Measure.toggle-w + 8px;height:Measure.toggle-h + 8px;
+        border-width:Measure.focus-width;border-color:Colors.blue;
+    }
     Rectangle {
-        x:parent.width - Measure.toggle-w;y:(parent.height - Measure.toggle-h)/2;
+        x:root.track-x;y:(parent.height - Measure.toggle-h)/2;
         width:Measure.toggle-w;height:Measure.toggle-h;border-width:1px;
         border-color:!root.enabled?Colors.line:root.checked?Colors.blue:Colors.outline;
-        background:!root.enabled?Colors.subtle:root.down?Colors.subtle:root.hover?Colors.hover:root.checked?Colors.active:Colors.surface;
+        background:!root.enabled?Colors.subtle:root.down?Colors.subtle:root.checked?Colors.active:Colors.surface;
         Rectangle {
             x:root.checked?parent.width - self.width - Measure.inset:Measure.inset;y:(parent.height - self.height)/2;
             width:Measure.toggle-thumb;height:Measure.toggle-thumb;background:!root.enabled?Colors.disabled:root.checked?Colors.blue:Colors.secondary;

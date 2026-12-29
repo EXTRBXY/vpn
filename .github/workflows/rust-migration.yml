@@ -98,13 +98,16 @@ jobs:
           $client = Join-Path $PWD 'artifacts/rust-preview/publish/win-x64/NothingVpn.Desktop.Wpf.exe'
           $dir = Join-Path $PWD 'artifacts/ui-previews'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          foreach ($case in @('home','profiles','subscriptions','edit','feed','settings','diagnostics')) {
+          foreach ($case in @('home','profiles','subscriptions','edit','feed','settings','tun-apps','tun-app-search','diagnostics')) {
             foreach ($dark in @($false, $true)) {
               foreach ($compact in @($false,$true)) {
                 $name = $case + $(if ($dark) { '-dark' } else { '-light' }) + $(if ($compact) { '-compact' } else { '-wide' }) + '.png'
                 $file = Join-Path $dir $name
-                $arguments = @('--snapshot', ('"' + $file + '"'), '--page', $case, '--sample-library')
+                $page = $(if ($case -like 'tun-app*') { 'settings' } else { $case })
+                $arguments = @('--snapshot', ('"' + $file + '"'), '--page', $page, '--sample-library')
                 if ($case -eq 'settings') { $arguments += @('--section', '1') }
+                if ($case -like 'tun-app*') { $arguments += @('--section', '5') }
+                if ($case -eq 'tun-app-search') { $arguments += '--sample-app-search' }
                 if ($case -eq 'home') { $arguments += '--connected' }
                 if ($dark) { $arguments += '--dark' }
                 if ($compact) { $arguments += '--small' }

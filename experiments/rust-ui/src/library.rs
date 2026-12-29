@@ -999,6 +999,9 @@ pub fn smoke(ui: &Preview, test_tray: bool) -> Result<()> {
                     assert_eq!(options.get_results().row_count(), 1);
                     options.invoke_command("add-app".into(), 0);
                     assert_eq!(options.get_apps().row_count(), 1);
+                    let row = options.get_apps().row_data(0).unwrap();
+                    assert_eq!(row.title.as_str(), "Тестовый браузер");
+                    assert_eq!(row.detail.as_str(), r"C:\Apps\Browser.exe");
                     assert!(
                         simulated
                             .load_settings()

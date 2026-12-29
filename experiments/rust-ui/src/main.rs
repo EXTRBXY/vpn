@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use slint::ComponentHandle;
+mod app_identity;
 mod archive;
 mod connection;
 mod desktop;
@@ -24,11 +25,11 @@ mod updates;
 
 slint::slint! {
     #[edition = "1.19"]
-    export { Options, Journal, Updates, RuleRow } from "panels.slint";
+    export { Options, Journal, Updates, RuleRow, AppRow } from "panels.slint";
     export { Preview } from "preview.slint";
     export { Library, Entry, Quota } from "library.slint";
     export { Telemetry, TrafficBar } from "telemetry.slint";
-    export { FieldCheck } from "ui-checks.slint";
+    export { FieldCheck, ToggleCheck } from "ui-checks.slint";
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -115,6 +116,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("Нет такого раздела")?;
                 ui.global::<Options>().set_section(section);
             }
+            if args.iter().any(|arg| arg == "--sample-app-search") {
+                let options = ui.global::<Options>();
+                options.set_discovering(true);
+                options.set_results(options.get_apps());
+            }
         }
         let path = args.get(i + 1).ok_or("Укажите имя файла PNG")?;
         let size = if args.iter().any(|arg| arg == "--small") {
@@ -132,6 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         encoder.write_header()?.write_image_data(frame.as_bytes())?;
     } else if args.iter().any(|arg| arg == "--smoke-test") {
         verify_field_layout()?;
+        verify_toggle_layout()?;
         ui.show()?;
         ui.window().take_snapshot()?;
         ui.set_connected(false);
@@ -300,6 +307,45 @@ fn verify_field_layout() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn verify_toggle_layout() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    let check = ToggleCheck::new()?;
+    check.window().set_size(slint::LogicalSize::new(360., 140.));
+    check.set_dark(true);
+    check.window().take_snapshot()?;
+    let position = slint::LogicalPosition::new(check.get_first_x(), check.get_first_y());
+    let button = PointerEventButton::Left;
+    check
+        .window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    check
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    assert!(check.get_first_checked());
+    assert!(
+        !check.get_first_focused(),
+        "Pointer activation should not display a keyboard focus ring"
+    );
+    let press = |key: Key| {
+        check
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        check
+            .window()
+            .dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+    };
+    press(Key::Space);
+    assert!(!check.get_first_checked());
+    assert!(check.get_first_focused());
+    press(Key::Tab);
+    assert!(!check.get_first_focused());
+    assert!(check.get_second_focused());
+    press(Key::Space);
+    assert!(check.get_second_checked());
+    check.window().take_snapshot()?;
+    Ok(())
+}
+
 fn sample_panels(ui: &Preview) {
     use nothing_vpn_storage::{AppState, DomainException, RuleAction, RuleSet};
     let mut state = AppState::default();
@@ -327,6 +373,7 @@ fn sample_panels(ui: &Preview) {
         });
     }
     preferences::load(ui, &state);
+    preferences::sample_app_rows(ui);
     ui.global::<Journal>()
         .set_directory(r"C:\Users\Demo\AppData\Local\NothingVpn.Tray\logs".into());
     ui.global::<Updates>()

@@ -25,6 +25,7 @@ export global Updates {
     callback command(string);
 }
 
+export struct AppRow { title:string, detail:string, icon:image, has-icon:bool, resolved:bool }
 export struct RuleRow { name: string, active: bool, alternate: bool, builtin: bool }
 export global Options {
     in-out property <int> section;
@@ -56,15 +57,17 @@ export global Options {
     in-out property <[RuleRow]> rules;
     in-out property <bool> automatic;
     in-out property <string> hours;
-    in-out property <[string]> apps;
-    in-out property <[Entry]> candidates;
-    in-out property <[Entry]> results;
+    in-out property <[AppRow]> apps;
+    in-out property <[AppRow]> candidates;
+    in-out property <[AppRow]> results;
     in-out property <bool> searching;
     in-out property <bool> discovering;
     in-out property <bool> refreshing;
     in-out property <string> filter;
     callback command(string,int);
     callback filter-apps();
+    callback app-details();
+    changed section => { if self.section==5 { self.app-details(); } }
     changed filter => { filter-apps(); }
     out property <[string]> levels: ["trace","debug","info","warn","error","fatal","panic"];
     out property <[string]> titles: ["Настройки","Приложение","DNS","Системный прокси","Интерфейс TUN","Программы TUN","Исключения","Наборы правил","Xray · XMUX","Обновления"];
@@ -111,7 +114,7 @@ component RuleItem inherits VerticalLayout {
     HorizontalLayout {
         height:40px;spacing:8px;
         Text{text:root.entry.name;font-size:14px;color:Colors.text;overflow:elide;vertical-alignment:center;horizontal-stretch:1;}
-        Toggle{width:112px;title:root.entry.active?"Вкл.":"Выкл.";label:root.entry.name+(root.entry.active?" Включено":" Выключено");checked:root.entry.active;commit-on-click:false;enabled:!Library.busy;toggled=>{Options.command(root.domain?"domain-toggle":"rule-toggle",root.index);}}
+        Toggle{width:68px;title:"";label:root.entry.name+(root.entry.active?" Включено":" Выключено");checked:root.entry.active;commit-on-click:false;enabled:!Library.busy;toggled=>{Options.command(root.domain?"domain-toggle":"rule-toggle",root.index);}}
     }
     HorizontalLayout {
         spacing:8px;
@@ -165,6 +168,50 @@ component Releases inherits VerticalLayout {
     }
 }
 
+// Один компактный ряд для результатов поиска и выбранных путей. Иконка — локальный ресурс PE,
+// собственный знак программы используется только там, где ресурс недоступен.
+component AppListRow inherits Rectangle {
+    in property <AppRow> entry;
+    in property <int> index;
+    in property <bool> adding;
+    height:68px;min-width:0px;
+    HorizontalLayout {
+        padding-left:8px;padding-right:8px;spacing:10px;
+        VerticalLayout {
+            width:40px;alignment:center;
+            Rectangle {
+                width:40px;height:40px;
+                if root.entry.has-icon: Image {
+                    width:32px;height:32px;source:root.entry.icon;image-fit:contain;
+                    x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+                }
+                if !root.entry.has-icon: Rectangle {
+                    x:4px;y:4px;width:32px;height:32px;
+                    background:Colors.surface;border-width:1px;border-color:Colors.line;
+                    Icon { text:"\u{E71D}";font-size:20px; }
+                }
+            }
+        }
+        VerticalLayout {
+            min-width:0px;horizontal-stretch:1;alignment:center;spacing:3px;
+            Text { text:root.entry.title;color:Colors.text;font-size:14px;font-weight:700;overflow:elide;height:20px; }
+            Text { text:root.entry.detail;color:Colors.secondary;font-size:11px;overflow:elide;wrap:word-wrap;min-height:16px;max-height:30px; }
+        }
+        VerticalLayout {
+            width:root.adding?86px:40px;alignment:center;
+            if root.adding: Pill {
+                text:"Добавить";enabled:!Library.busy;
+                label:"Добавить "+root.entry.title+": "+root.entry.detail;
+                clicked=>{Options.command("add-app",root.index);}
+            }
+            if !root.adding: NavButton {
+                glyph:"\u{E74D}";label:"Удалить "+root.entry.title+": "+root.entry.detail;enabled:!Library.busy;
+                clicked=>{Options.command("remove-app",root.index);}
+            }
+        }
+    }
+    Rectangle { x:8px;y:parent.height - 1px;width:max(0px,parent.width - 16px);height:1px;background:Colors.line; }
+}
 component SettingsContent inherits VerticalLayout {
     in property <int> section;
     in property <bool> apps-mode;
@@ -281,24 +328,15 @@ component SettingsContent inherits VerticalLayout {
             Options.searching ? "Ищем программы…" : Options.results.length == 0 ? "Нет подходящих программ." :
             "Найдено: " + Options.results.length; }
         if Options.discovering: ListView {
-            for app[i] in Options.results: VerticalLayout {
-                height: 84px; spacing: 2px;
-                HorizontalLayout {
-                    spacing: 6px; height:Measure.control;
-                    Text { text: app.title; font-size: 14px; color: Colors.text; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                    Pill { text: "Добавить"; width: 92px; enabled: !Library.busy;
-                        clicked => { Options.command("add-app",i); } }
-                }
-                Text { text: app.detail; wrap: word-wrap; overflow: elide; font-size: 12px; color: Colors.secondary; }
-            }
+            for app[i] in Options.results: AppListRow { entry:app; index:i; adding:true; }
         }
         if !Options.discovering: ListView {
-            for path[i] in Options.apps: VerticalLayout {
-                height: 76px;
-                Text { text: path; wrap: word-wrap; overflow: elide; font-size: 12px; color: Colors.secondary; }
-                Pill { text: "Удалить"; enabled: !Library.busy; clicked => { Options.command("remove-app",i); } }
-            }
+            for app[i] in Options.apps: AppListRow { entry:app; index:i; }
         }
+        if !Options.discovering && Options.apps.length==0: Hint {
+            text:"Пока нет выбранных программ. Найдите установленное приложение или укажите его .exe.";
+        }
+
     }
 
 }
